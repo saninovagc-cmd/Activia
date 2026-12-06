@@ -46,29 +46,36 @@ import {
   dbSaveActivity,
   dbSaveActivityUnique,
   nextActivityCode,
+  nextSequentialCode,
   dbUpdateActivity,
   dbDeleteActivity,
   dbSaveTask,
   dbUpdateTask,
   dbAddActivityComment,
   dbSaveIncomingMail,
+  dbSaveIncomingMailUnique,
   dbUpdateIncomingMail,
   dbSaveOutgoingMail,
+  dbSaveOutgoingMailUnique,
   dbUpdateOutgoingMail,
   dbSaveFolder,
+  dbSaveFolderUnique,
   dbUpdateFolder,
   dbSaveDocument,
   dbDeleteDocument,
   dbSaveEstablishment,
+  dbSaveEstablishmentUnique,
   dbUpdateEstablishment,
   dbSaveSignal,
+  dbSaveSignalUnique,
   dbUpdateSignal,
   dbSaveTraining,
+  dbSaveTrainingUnique,
   dbUpdateTraining,
   dbSaveAlert,
+  dbSaveAlertUnique,
   dbUpdateAlert,
   dbSaveAuditLog,
-  clearAllDatabaseData,
   ensureUuid,
   generateUuid,
   USER_ID_MAP
@@ -241,6 +248,70 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
   };
 
+  // Fusion générique : Référentiel statique + Serveur Supabase (prioritaire) + Saisies locales en attente.
+  // Empêche à la fois la disparition des données historiques dès qu'un enregistrement existe en BDD
+  // et l'écrasement des saisies locales qui n'auraient pas encore pu être envoyées au serveur.
+  const mergeDataset = <T extends { id: string }>(
+    storageKey: string,
+    staticItems: T[],
+    remoteItems: T[],
+    getBusinessKey: (item: T) => string,
+    setter: React.Dispatch<React.SetStateAction<T[]>>,
+    syncLocalItem?: (item: T) => void
+  ) => {
+    let localItems: T[] = [];
+    try {
+      const raw = localStorage.getItem(storageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) localItems = parsed;
+      }
+    } catch {}
+
+    const staticIds = new Set(staticItems.map(i => i.id));
+    const staticKeys = new Set(staticItems.map(i => getBusinessKey(i)));
+    const remoteIds = new Set(remoteItems.map(i => i.id));
+    const remoteKeys = new Set(remoteItems.map(i => getBusinessKey(i)));
+
+    // 1. Saisies créées localement qui ne sont ni dans le statique ni encore sur Supabase
+    const localOnly = localItems.filter(
+      i => i && i.id && !remoteIds.has(i.id) && !remoteKeys.has(getBusinessKey(i)) && !staticIds.has(i.id) && !staticKeys.has(getBusinessKey(i))
+    );
+
+    // 2. Données statiques qui n'ont pas été surchargées par une version serveur (par ID ou clé métier)
+    const remainingStatic = staticItems.filter(
+      s => !remoteIds.has(s.id) && !remoteKeys.has(getBusinessKey(s))
+    );
+
+    const merged = [...localOnly, ...remoteItems, ...remainingStatic];
+    setter(merged);
+    try { localStorage.setItem(storageKey, JSON.stringify(merged)); } catch {}
+
+    if (syncLocalItem && localOnly.length > 0) {
+      localOnly.forEach(item => syncLocalItem(item));
+    }
+  };
+
+  const applyRemoteSyncData = (data: NonNullable<Awaited<ReturnType<typeof loadAllDataFromDatabase>>['data']>) => {
+    if (data.activities) {
+      mergeRemoteActivities(data.activities);
+    }
+    mergeDataset('activia_incoming_mails', INITIAL_INCOMING_MAILS, data.incomingMails || [], m => m.register_number, setIncomingMails, m => { dbSaveIncomingMailUnique(m); });
+    mergeDataset('activia_outgoing_mails', INITIAL_OUTGOING_MAILS, data.outgoingMails || [], m => m.mail_number, setOutgoingMails, m => { dbSaveOutgoingMailUnique(m); });
+    mergeDataset('activia_folders', INITIAL_FOLDERS, data.folders || [], f => f.folder_number, setFolders, f => { dbSaveFolderUnique(f); });
+    mergeDataset('activia_documents', INITIAL_DOCUMENTS, data.documents || [], d => d.id, setDocuments, d => { dbSaveDocument(d); });
+    mergeDataset('activia_establishments', INITIAL_ESTABLISHMENTS, data.establishments || [], e => e.code, setEstablishments, e => { dbSaveEstablishmentUnique(e); });
+    mergeDataset('activia_signals', INITIAL_SIGNALS, data.signals || [], s => s.signal_number, setSignals, s => { dbSaveSignalUnique(s); });
+    mergeDataset('activia_trainings', INITIAL_TRAININGS, data.trainings || [], t => t.training_code, setTrainings, t => { dbSaveTrainingUnique(t); });
+    mergeDataset('activia_alerts', INITIAL_ALERTS, data.alerts || [], a => a.alert_number, setAlerts, a => { dbSaveAlertUnique(a); });
+    if (data.auditLogs && data.auditLogs.length > 0) {
+      setAuditLogs(data.auditLogs);
+    }
+    if (data.notifications && data.notifications.length > 0) {
+      setNotifications(data.notifications);
+    }
+  };
+
   // Synchronisation avec la base de données Supabase
   const refreshFromDatabase = async () => {
     setIsSyncing(true);
@@ -248,39 +319,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const res = await loadAllDataFromDatabase();
       if (res.success && res.data) {
         setIsDbConnected(true);
-        if (res.data.activities) {
-          mergeRemoteActivities(res.data.activities);
-        }
-        if (res.data.incomingMails && res.data.incomingMails.length > 0) {
-          setIncomingMails(res.data.incomingMails);
-        }
-        if (res.data.outgoingMails && res.data.outgoingMails.length > 0) {
-          setOutgoingMails(res.data.outgoingMails);
-        }
-        if (res.data.folders && res.data.folders.length > 0) {
-          setFolders(res.data.folders);
-        }
-        if (res.data.documents && res.data.documents.length > 0) {
-          setDocuments(res.data.documents);
-        }
-        if (res.data.establishments && res.data.establishments.length > 0) {
-          setEstablishments(res.data.establishments);
-        }
-        if (res.data.signals && res.data.signals.length > 0) {
-          setSignals(res.data.signals);
-        }
-        if (res.data.trainings && res.data.trainings.length > 0) {
-          setTrainings(res.data.trainings);
-        }
-        if (res.data.alerts && res.data.alerts.length > 0) {
-          setAlerts(res.data.alerts);
-        }
-        if (res.data.auditLogs && res.data.auditLogs.length > 0) {
-          setAuditLogs(res.data.auditLogs);
-        }
-        if (res.data.notifications && res.data.notifications.length > 0) {
-          setNotifications(res.data.notifications);
-        }
+        applyRemoteSyncData(res.data);
       }
     } catch (e) {
       console.warn('Erreur synchronisation Supabase:', e);
@@ -543,21 +582,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       .then(res => {
         if (res.success && res.data) {
           setIsDbConnected(true);
-          // Fusion serveur + saisies locales non encore envoyées (aucune saisie écrasée)
-          if (res.data.activities) {
-            mergeRemoteActivities(res.data.activities);
-          }
-
-          if (res.data.incomingMails && res.data.incomingMails.length > 0) setIncomingMails(res.data.incomingMails);
-          if (res.data.outgoingMails && res.data.outgoingMails.length > 0) setOutgoingMails(res.data.outgoingMails);
-          if (res.data.folders && res.data.folders.length > 0) setFolders(res.data.folders);
-          if (res.data.documents && res.data.documents.length > 0) setDocuments(res.data.documents);
-          if (res.data.establishments && res.data.establishments.length > 0) setEstablishments(res.data.establishments);
-          if (res.data.signals && res.data.signals.length > 0) setSignals(res.data.signals);
-          if (res.data.trainings && res.data.trainings.length > 0) setTrainings(res.data.trainings);
-          if (res.data.alerts && res.data.alerts.length > 0) setAlerts(res.data.alerts);
-          if (res.data.auditLogs && res.data.auditLogs.length > 0) setAuditLogs(res.data.auditLogs);
-          if (res.data.notifications && res.data.notifications.length > 0) setNotifications(res.data.notifications);
+          applyRemoteSyncData(res.data);
         } else {
           setIsDbConnected(false);
         }
@@ -572,27 +597,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       });
   }, []);
 
-  // Sauvegarde sécurisée dans LocalStorage (uniquement après initialisation réussie)
+  // Sauvegarde sécurisée dans LocalStorage (chaque clé isolée pour éviter qu'un dépassement de quota n'en bloque d'autres)
   useEffect(() => {
     if (!isInitializedRef.current) return;
-    try {
-      localStorage.setItem('activia_users', JSON.stringify(allUsers));
-      localStorage.setItem('activia_is_authenticated', String(isAuthenticated));
-      localStorage.setItem('activia_current_user', JSON.stringify(currentUser));
-      localStorage.setItem('activia_activities', JSON.stringify(activities));
-      localStorage.setItem('activia_incoming_mails', JSON.stringify(incomingMails));
-      localStorage.setItem('activia_outgoing_mails', JSON.stringify(outgoingMails));
-      localStorage.setItem('activia_folders', JSON.stringify(folders));
-      localStorage.setItem('activia_documents', JSON.stringify(documents));
-      localStorage.setItem('activia_establishments', JSON.stringify(establishments));
-      localStorage.setItem('activia_signals', JSON.stringify(signals));
-      localStorage.setItem('activia_trainings', JSON.stringify(trainings));
-      localStorage.setItem('activia_alerts', JSON.stringify(alerts));
-      localStorage.setItem('activia_audit_logs', JSON.stringify(auditLogs));
-      localStorage.setItem('activia_notifications', JSON.stringify(notifications));
-    } catch (e) {
-      console.warn('Erreur écriture LocalStorage', e);
-    }
+    const safeSet = (key: string, value: unknown) => {
+      try {
+        localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value));
+      } catch (e) {
+        console.warn(`Quota LocalStorage dépassé pour ${key}:`, e);
+      }
+    };
+    safeSet('activia_users', allUsers);
+    safeSet('activia_is_authenticated', String(isAuthenticated));
+    safeSet('activia_current_user', currentUser);
+    safeSet('activia_activities', activities);
+    safeSet('activia_outgoing_mails', outgoingMails);
+    safeSet('activia_documents', documents);
+    safeSet('activia_alerts', alerts);
+    safeSet('activia_notifications', notifications);
+    safeSet('activia_incoming_mails', incomingMails);
+    safeSet('activia_folders', folders);
+    safeSet('activia_signals', signals);
+    safeSet('activia_trainings', trainings);
+    safeSet('activia_establishments', establishments);
+    safeSet('activia_audit_logs', auditLogs.slice(0, 100));
   }, [allUsers, isAuthenticated, currentUser, activities, incomingMails, outgoingMails, folders, documents, establishments, signals, trainings, alerts, auditLogs, notifications]);
 
   const allTasks: Task[] = activities.flatMap(act => act.tasks || []);
@@ -1092,7 +1120,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
 
     // Persistance directe dans Supabase table 'tasks'
-    dbSaveTask(newTask);
+    dbSaveTask(newTask).then(ok => {
+      if (!ok) {
+        showToast("ATTENTION : la tâche n'a pas pu être enregistrée sur le serveur. Elle est conservée sur ce poste et sera renvoyée automatiquement.", 'error');
+      }
+    });
 
     const log: AuditLogItem = {
       id: generateUuid(),
@@ -1210,7 +1242,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // ==========================================
 
   const addIncomingMail = (data: Partial<IncomingMail>): IncomingMail => {
-    const nextNum = `ARR-2026-${String(incomingMails.length + 897).padStart(4, '0')}`;
+    const nextNum = nextSequentialCode('ARR', incomingMails.map(m => m.register_number), 897, 4);
     const newMail: IncomingMail = {
       id: generateUuid(),
       register_number: nextNum,
@@ -1240,8 +1272,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return updated;
     });
 
-    // Sauvegarde directe BDD Supabase
-    dbSaveIncomingMail(newMail);
+    // Sauvegarde directe BDD Supabase (numéro unique garanti)
+    dbSaveIncomingMailUnique(newMail).then(savedNum => {
+      if (savedNum) {
+        if (savedNum !== nextNum) {
+          setIncomingMails(prev => {
+            const updated = prev.map(m => m.id === newMail.id ? { ...m, register_number: savedNum } : m);
+            try { localStorage.setItem('activia_incoming_mails', JSON.stringify(updated)); } catch {}
+            return updated;
+          });
+        }
+      } else {
+        showToast("ATTENTION : le courrier entrant n'a pas pu être enregistré sur le serveur. Il est conservé sur ce poste.", 'error');
+      }
+    });
 
     const log: AuditLogItem = {
       id: generateUuid(),
@@ -1263,6 +1307,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const updateIncomingMailStatus = (id: string, newStatus: IncomingMailStatus) => {
+    let updatedTarget: IncomingMail | null = null;
     setIncomingMails(prev => {
       const updatedList = prev.map(m => {
         if (m.id === id) {
@@ -1272,6 +1317,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             status: newStatus,
             updated_at: new Date().toISOString().replace('T', ' ').substring(0, 16)
           };
+          updatedTarget = updated;
           const log: AuditLogItem = {
             id: generateUuid(),
             user_id: currentUser.id,
@@ -1297,13 +1343,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return updatedList;
     });
 
-    dbUpdateIncomingMail(id, { status: newStatus });
+    const savePromise = updatedTarget ? dbSaveIncomingMail(updatedTarget) : dbUpdateIncomingMail(id, { status: newStatus });
+    savePromise.then(ok => {
+      if (!ok) showToast("ATTENTION : la mise à jour du courrier n'a pas pu être enregistrée sur le serveur.", 'error');
+    });
   };
 
   const assignIncomingMail = (id: string, managerId: string) => {
     const manager = allUsers.find(u => u.id === managerId);
     if (!manager) return;
 
+    let updatedTarget: IncomingMail | null = null;
     setIncomingMails(prev => {
       const updatedList = prev.map(m => {
         if (m.id === id) {
@@ -1314,6 +1364,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             status: 'traitement' as IncomingMailStatus,
             updated_at: new Date().toISOString().replace('T', ' ').substring(0, 16)
           };
+          updatedTarget = updated;
 
           const log: AuditLogItem = {
             id: generateUuid(),
@@ -1352,15 +1403,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return updatedList;
     });
 
-    dbUpdateIncomingMail(id, {
-      manager_id: manager.id,
-      manager_name: manager.full_name,
-      status: 'traitement' as IncomingMailStatus,
+    const savePromise = updatedTarget
+      ? dbSaveIncomingMail(updatedTarget)
+      : dbUpdateIncomingMail(id, {
+          manager_id: manager.id,
+          manager_name: manager.full_name,
+          status: 'traitement' as IncomingMailStatus,
+        });
+    savePromise.then(ok => {
+      if (!ok) showToast("ATTENTION : l'affectation du courrier n'a pas pu être enregistrée sur le serveur.", 'error');
     });
   };
 
   const addOutgoingMail = (data: Partial<OutgoingMail>): OutgoingMail => {
-    const nextNum = `DEP-2026-${String(outgoingMails.length + 414).padStart(4, '0')}`;
+    const nextNum = nextSequentialCode('DEP', outgoingMails.map(m => m.mail_number), 414, 4);
     const newMail: OutgoingMail = {
       id: generateUuid(),
       mail_number: nextNum,
@@ -1384,7 +1440,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return updated;
     });
 
-    dbSaveOutgoingMail(newMail);
+    dbSaveOutgoingMailUnique(newMail).then(savedNum => {
+      if (savedNum) {
+        if (savedNum !== nextNum) {
+          setOutgoingMails(prev => {
+            const updated = prev.map(m => m.id === newMail.id ? { ...m, mail_number: savedNum } : m);
+            try { localStorage.setItem('activia_outgoing_mails', JSON.stringify(updated)); } catch {}
+            return updated;
+          });
+        }
+        showToast(`Courrier sortant ${savedNum} enregistré avec succès sur le serveur`, 'success');
+      } else {
+        showToast("ATTENTION : le courrier sortant n'a pas pu être enregistré sur le serveur. Il est conservé sur ce poste.", 'error');
+      }
+    });
 
     const log: AuditLogItem = {
       id: generateUuid(),
@@ -1406,12 +1475,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const updateOutgoingMailStatus = (id: string, newStatus: OutgoingMailStatus) => {
+    let updatedTarget: OutgoingMail | null = null;
     setOutgoingMails(prev => {
-      const updated = prev.map(m => m.id === id ? { ...m, status: newStatus } : m);
+      const updated = prev.map(m => {
+        if (m.id === id) {
+          const next = { ...m, status: newStatus };
+          updatedTarget = next;
+          return next;
+        }
+        return m;
+      });
       try { localStorage.setItem('activia_outgoing_mails', JSON.stringify(updated)); } catch {}
       return updated;
     });
-    dbUpdateOutgoingMail(id, { status: newStatus });
+    const savePromise = updatedTarget ? dbSaveOutgoingMail(updatedTarget) : dbUpdateOutgoingMail(id, { status: newStatus });
+    savePromise.then(ok => {
+      if (!ok) showToast("ATTENTION : le statut du courrier sortant n'a pas pu être enregistré sur le serveur.", 'error');
+    });
   };
 
   // ==========================================
@@ -1419,7 +1499,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // ==========================================
 
   const addFolder = (data: Partial<Folder>): Folder => {
-    const nextNum = `DOS-2026-${String(folders.length + 90).padStart(4, '0')}`;
+    const nextNum = nextSequentialCode('DOS', folders.map(f => f.folder_number), 90, 4);
     const manager = allUsers.find(u => u.id === data.manager_id) || currentUser;
 
     const newFolder: Folder = {
@@ -1449,7 +1529,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return updated;
     });
 
-    dbSaveFolder(newFolder);
+    dbSaveFolderUnique(newFolder).then(savedNum => {
+      if (savedNum) {
+        if (savedNum !== nextNum) {
+          setFolders(prev => {
+            const updated = prev.map(f => f.id === newFolder.id ? { ...f, folder_number: savedNum } : f);
+            try { localStorage.setItem('activia_folders', JSON.stringify(updated)); } catch {}
+            return updated;
+          });
+        }
+      } else {
+        showToast("ATTENTION : le dossier n'a pas pu être enregistré sur le serveur. Il est conservé sur ce poste.", 'error');
+      }
+    });
 
     const log: AuditLogItem = {
       id: generateUuid(),
@@ -1471,6 +1563,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const updateFolder = (id: string, updates: Partial<Folder>) => {
+    let updatedTarget: Folder | null = null;
     setFolders(prev => {
       const updatedList = prev.map(f => {
         if (f.id === id) {
@@ -1479,6 +1572,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             ...updates,
             updated_at: new Date().toISOString().replace('T', ' ').substring(0, 16)
           };
+          updatedTarget = updated;
           const log: AuditLogItem = {
             id: generateUuid(),
             user_id: currentUser.id,
@@ -1502,7 +1596,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return updatedList;
     });
 
-    dbUpdateFolder(id, updates);
+    const savePromise = updatedTarget ? dbSaveFolder(updatedTarget) : dbUpdateFolder(id, updates);
+    savePromise.then(ok => {
+      if (!ok) showToast("ATTENTION : la mise à jour du dossier n'a pas pu être enregistrée sur le serveur.", 'error');
+    });
   };
 
   const updateFolderStatus = (id: string, newStatus: FolderStatus) => {
@@ -1510,6 +1607,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const idx = steps.indexOf(newStatus);
     const progress = idx >= 0 ? Math.round(((idx + 1) / steps.length) * 100) : 50;
 
+    let updatedTarget: Folder | null = null;
     setFolders(prev => {
       const updatedList = prev.map(f => {
         if (f.id === id) {
@@ -1520,6 +1618,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             progress_percentage: progress,
             updated_at: new Date().toISOString().replace('T', ' ').substring(0, 16)
           };
+          updatedTarget = updated;
 
           const log: AuditLogItem = {
             id: generateUuid(),
@@ -1547,9 +1646,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return updatedList;
     });
 
-    dbUpdateFolder(id, {
-      status: newStatus,
-      progress_percentage: progress,
+    const savePromise = updatedTarget
+      ? dbSaveFolder(updatedTarget)
+      : dbUpdateFolder(id, {
+          status: newStatus,
+          progress_percentage: progress,
+        });
+    savePromise.then(ok => {
+      if (!ok) showToast("ATTENTION : l'avancement du dossier n'a pas pu être enregistré sur le serveur.", 'error');
     });
   };
 
@@ -1761,7 +1865,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return updated;
     });
 
-    dbSaveDocument(newDoc);
+    dbSaveDocument(newDoc).then(ok => {
+      if (!ok) {
+        showToast("ATTENTION : le document n'a pas pu être enregistré sur le serveur. Il est conservé sur ce poste.", 'error');
+      }
+    });
 
     const log: AuditLogItem = {
       id: generateUuid(),
@@ -1816,7 +1924,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // ==========================================
 
   const addEstablishment = (data: Partial<Establishment>): Establishment => {
-    const nextCode = `ETAB-2026-${String(establishments.length + 10).padStart(4, '0')}`;
+    const nextCode = nextSequentialCode('ETAB', establishments.map(e => e.code), 10, 4);
     const newEtab: Establishment = {
       id: generateUuid(),
       code: nextCode,
@@ -1843,7 +1951,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return updated;
     });
 
-    dbSaveEstablishment(newEtab);
+    dbSaveEstablishmentUnique(newEtab).then(savedCode => {
+      if (savedCode) {
+        if (savedCode !== nextCode) {
+          setEstablishments(prev => {
+            const updated = prev.map(e => e.id === newEtab.id ? { ...e, code: savedCode } : e);
+            try { localStorage.setItem('activia_establishments', JSON.stringify(updated)); } catch {}
+            return updated;
+          });
+        }
+      } else {
+        showToast("ATTENTION : l'établissement n'a pas pu être enregistré sur le serveur. Il est conservé sur ce poste.", 'error');
+      }
+    });
 
     const log: AuditLogItem = {
       id: generateUuid(),
@@ -1865,14 +1985,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const updateEstablishment = (id: string, updates: Partial<Establishment>) => {
+    let updatedTarget: Establishment | null = null;
     setEstablishments(prev => {
       const updatedList = prev.map(e => {
         if (e.id === id) {
-          return {
+          const updated = {
             ...e,
             ...updates,
             updated_at: new Date().toISOString().split('T')[0]
           };
+          updatedTarget = updated;
+          return updated;
         }
         return e;
       });
@@ -1880,7 +2003,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return updatedList;
     });
 
-    dbUpdateEstablishment(id, updates);
+    const savePromise = updatedTarget ? dbSaveEstablishment(updatedTarget) : dbUpdateEstablishment(id, updates);
+    savePromise.then(ok => {
+      if (!ok) showToast("ATTENTION : la mise à jour de l'établissement n'a pas pu être enregistrée sur le serveur.", 'error');
+    });
   };
 
   // ==========================================
@@ -1888,7 +2014,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // ==========================================
 
   const addSignal = (data: Partial<SignalItem>): SignalItem => {
-    const nextNum = `SIG-2026-${String(signals.length + 88).padStart(4, '0')}`;
+    const nextNum = nextSequentialCode('SIG', signals.map(s => s.signal_number), 88, 4);
     const manager = allUsers.find(u => u.id === data.manager_id) || currentUser;
 
     const newSignal: SignalItem = {
@@ -1924,7 +2050,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return updated;
     });
 
-    dbSaveSignal(newSignal);
+    dbSaveSignalUnique(newSignal).then(savedNum => {
+      if (savedNum) {
+        if (savedNum !== nextNum) {
+          setSignals(prev => {
+            const updated = prev.map(s => s.id === newSignal.id ? { ...s, signal_number: savedNum } : s);
+            try { localStorage.setItem('activia_signals', JSON.stringify(updated)); } catch {}
+            return updated;
+          });
+        }
+      } else {
+        showToast("ATTENTION : le signalement n'a pas pu être enregistré sur le serveur. Il est conservé sur ce poste.", 'error');
+      }
+    });
 
     const log: AuditLogItem = {
       id: generateUuid(),
@@ -1946,16 +2084,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const updateSignalStep = (id: string, newStep: SignalStep) => {
+    let updatedTarget: SignalItem | null = null;
     setSignals(prev => {
       const updatedList = prev.map(s => {
         if (s.id === id) {
           const oldStep = s.workflow_step;
-          const updated = {
+          const updated: SignalItem = {
             ...s,
             workflow_step: newStep,
             status: newStep === 'cloture' ? 'cloture' : s.status,
             updated_at: new Date().toISOString().replace('T', ' ').substring(0, 16)
           };
+          updatedTarget = updated;
 
           const log: AuditLogItem = {
             id: generateUuid(),
@@ -1983,21 +2123,29 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return updatedList;
     });
 
-    dbUpdateSignal(id, {
-      workflow_step: newStep,
-      status: newStep === 'cloture' ? 'cloture' : 'en_cours',
+    const savePromise = updatedTarget
+      ? dbSaveSignal(updatedTarget)
+      : dbUpdateSignal(id, {
+          workflow_step: newStep,
+          status: newStep === 'cloture' ? 'cloture' : 'en_cours',
+        });
+    savePromise.then(ok => {
+      if (!ok) showToast("ATTENTION : l'étape du signalement n'a pas pu être enregistrée sur le serveur.", 'error');
     });
   };
 
   const updateSignal = (id: string, updates: Partial<SignalItem>) => {
+    let updatedTarget: SignalItem | null = null;
     setSignals(prev => {
       const updatedList = prev.map(s => {
         if (s.id === id) {
-          return {
+          const updated = {
             ...s,
             ...updates,
             updated_at: new Date().toISOString().replace('T', ' ').substring(0, 16)
           };
+          updatedTarget = updated;
+          return updated;
         }
         return s;
       });
@@ -2005,7 +2153,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return updatedList;
     });
 
-    dbUpdateSignal(id, updates);
+    const savePromise = updatedTarget ? dbSaveSignal(updatedTarget) : dbUpdateSignal(id, updates);
+    savePromise.then(ok => {
+      if (!ok) showToast("ATTENTION : la mise à jour du signalement n'a pas pu être enregistrée sur le serveur.", 'error');
+    });
   };
 
   // ==========================================
@@ -2013,7 +2164,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // ==========================================
 
   const addTraining = (data: Partial<TrainingItem>): TrainingItem => {
-    const nextCode = `FORM-2026-${String(trainings.length + 17).padStart(3, '0')}`;
+    const nextCode = nextSequentialCode('FORM', trainings.map(t => t.training_code), 17, 3);
     const newTraining: TrainingItem = {
       id: generateUuid(),
       training_code: nextCode,
@@ -2039,17 +2190,40 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return updated;
     });
 
-    dbSaveTraining(newTraining);
+    dbSaveTrainingUnique(newTraining).then(savedCode => {
+      if (savedCode) {
+        if (savedCode !== nextCode) {
+          setTrainings(prev => {
+            const updated = prev.map(t => t.id === newTraining.id ? { ...t, training_code: savedCode } : t);
+            try { localStorage.setItem('activia_trainings', JSON.stringify(updated)); } catch {}
+            return updated;
+          });
+        }
+      } else {
+        showToast("ATTENTION : la formation n'a pas pu être enregistrée sur le serveur. Elle est conservée sur ce poste.", 'error');
+      }
+    });
     return newTraining;
   };
 
   const updateTraining = (id: string, updates: Partial<TrainingItem>) => {
+    let updatedTarget: TrainingItem | null = null;
     setTrainings(prev => {
-      const updated = prev.map(t => t.id === id ? { ...t, ...updates } : t);
+      const updated = prev.map(t => {
+        if (t.id === id) {
+          const next = { ...t, ...updates };
+          updatedTarget = next;
+          return next;
+        }
+        return t;
+      });
       try { localStorage.setItem('activia_trainings', JSON.stringify(updated)); } catch {}
       return updated;
     });
-    dbUpdateTraining(id, updates);
+    const savePromise = updatedTarget ? dbSaveTraining(updatedTarget) : dbUpdateTraining(id, updates);
+    savePromise.then(ok => {
+      if (!ok) showToast("ATTENTION : la mise à jour de la formation n'a pas pu être enregistrée sur le serveur.", 'error');
+    });
   };
 
   // ==========================================
@@ -2057,7 +2231,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // ==========================================
 
   const addAlert = (data: Partial<VigilanceAlert>): VigilanceAlert => {
-    const nextNum = `ALT-2026-${String(alerts.length + 4).padStart(3, '0')}`;
+    const nextNum = nextSequentialCode('ALT', alerts.map(a => a.alert_number), 4, 3);
     const newAlert: VigilanceAlert = {
       id: generateUuid(),
       alert_number: nextNum,
@@ -2078,7 +2252,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return updated;
     });
 
-    dbSaveAlert(newAlert);
+    dbSaveAlertUnique(newAlert).then(savedNum => {
+      if (savedNum) {
+        if (savedNum !== nextNum) {
+          setAlerts(prev => {
+            const updated = prev.map(a => a.id === newAlert.id ? { ...a, alert_number: savedNum } : a);
+            try { localStorage.setItem('activia_alerts', JSON.stringify(updated)); } catch {}
+            return updated;
+          });
+        }
+      } else {
+        showToast("ATTENTION : l'alerte n'a pas pu être enregistrée sur le serveur. Elle est conservée sur ce poste.", 'error');
+      }
+    });
 
     // Send notifications to all agents
     const notif: NotificationItem = {
@@ -2098,16 +2284,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const closeAlert = (id: string) => {
     const closingDate = new Date().toISOString().split('T')[0];
+    let updatedTarget: VigilanceAlert | null = null;
     setAlerts(prev => {
-      const updated = prev.map(a => a.id === id ? {
-        ...a,
-        status: 'cloturee' as const,
-        closing_date: closingDate
-      } : a);
+      const updated = prev.map(a => {
+        if (a.id === id) {
+          const next = {
+            ...a,
+            status: 'cloturee' as const,
+            closing_date: closingDate
+          };
+          updatedTarget = next;
+          return next;
+        }
+        return a;
+      });
       try { localStorage.setItem('activia_alerts', JSON.stringify(updated)); } catch {}
       return updated;
     });
-    dbUpdateAlert(id, { status: 'cloturee', closing_date: closingDate });
+    const savePromise = updatedTarget ? dbSaveAlert(updatedTarget) : dbUpdateAlert(id, { status: 'cloturee', closing_date: closingDate });
+    savePromise.then(ok => {
+      if (!ok) showToast("ATTENTION : la clôture de l'alerte n'a pas pu être enregistrée sur le serveur.", 'error');
+    });
   };
 
   // Notifications
@@ -2120,40 +2317,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const resetToDefaultData = () => {
-    setActivities([]);
-    setIncomingMails(INITIAL_INCOMING_MAILS);
-    setOutgoingMails([]);
-    setFolders(INITIAL_FOLDERS);
-    setDocuments([]);
-    setEstablishments(INITIAL_ESTABLISHMENTS);
-    setSignals(INITIAL_SIGNALS);
-    setTrainings(INITIAL_TRAININGS);
-    setAlerts(INITIAL_ALERTS);
-    setNotifications([]);
-    setAuditLogs([]);
-    setAllUsers(INITIAL_USERS);
-    setCurrentUser(INITIAL_USERS[0]);
-    setIsAuthenticated(true);
+    // Sécurité : ne JAMAIS effacer la base de données Supabase depuis le navigateur.
+    // Réinitialise uniquement le cache local de ce poste puis recharge depuis le serveur.
     try {
       localStorage.removeItem('activia_activities');
-      localStorage.setItem('activia_incoming_mails', JSON.stringify(INITIAL_INCOMING_MAILS));
+      localStorage.removeItem('activia_incoming_mails');
       localStorage.removeItem('activia_outgoing_mails');
-      localStorage.setItem('activia_folders', JSON.stringify(INITIAL_FOLDERS));
+      localStorage.removeItem('activia_folders');
       localStorage.removeItem('activia_documents');
-      localStorage.setItem('activia_establishments', JSON.stringify(INITIAL_ESTABLISHMENTS));
-      localStorage.setItem('activia_signals', JSON.stringify(INITIAL_SIGNALS));
-      localStorage.setItem('activia_trainings', JSON.stringify(INITIAL_TRAININGS));
-      localStorage.setItem('activia_alerts', JSON.stringify(INITIAL_ALERTS));
+      localStorage.removeItem('activia_establishments');
+      localStorage.removeItem('activia_signals');
+      localStorage.removeItem('activia_trainings');
+      localStorage.removeItem('activia_alerts');
       localStorage.removeItem('activia_notifications');
       localStorage.removeItem('activia_audit_logs');
-      localStorage.setItem('activia_data_clean_v1', 'true');
-      localStorage.setItem('activia_real_etab_migrated_v1', 'true');
-      localStorage.setItem('activia_real_courriers_migrated_v1', 'true');
-      localStorage.setItem('activia_real_folders_migrated_v1', 'true');
-      localStorage.setItem('activia_real_vigilance_migrated_v1', 'true');
     } catch {}
-    clearAllDatabaseData().catch(() => {});
-    showToast('Toutes les données de test ont été supprimées. La plateforme est prête pour la saisie de vos données réelles.', 'success');
+    refreshFromDatabase();
+    showToast('Cache local vidé. Données rechargées depuis le serveur.', 'info');
   };
 
   const unreadNotificationCount = notifications.filter(n => !n.is_read).length;

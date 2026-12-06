@@ -166,18 +166,20 @@ export default function SettingsPage() {
             </p>
           </div>
 
-          <button
-            onClick={() => {
-              if (confirm('Confirmez-vous la purge complète des données pour démarrer à blanc (les 14 agents officiels DLVS et les référentiels sont conservés) ?')) {
-                resetToDefaultData();
-                showToast('info', 'Données purgées avec succès. Environnement de travail prêt à l’emploi.');
-              }
-            }}
-            className="px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            Purger les données (Démarrage à blanc)
-          </button>
+          {(currentUser?.is_hidden || currentUser?.username?.toLowerCase() === 'saninovagc') && (
+            <button
+              onClick={() => {
+                if (confirm('Vider uniquement le cache local de ce navigateur et recharger les données depuis le serveur ? (Aucune donnée serveur ne sera supprimée)')) {
+                  resetToDefaultData();
+                  showToast('info', 'Cache local réinitialisé et resynchronisé avec le serveur.');
+                }
+              }}
+              className="px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              Vider le cache local (Super Admin)
+            </button>
+          )}
         </div>
 
         {/* Tabs */}

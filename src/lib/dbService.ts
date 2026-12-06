@@ -161,9 +161,9 @@ export const loadAllDataFromDatabase = async (): Promise<{ success: boolean; dat
           name: d.name,
           file_type: d.file_type || 'PDF',
           size_kb: d.size_kb || 0,
-          uploaded_at: d.created_at ? d.created_at.replace('T', ' ').substring(0, 16) : new Date().toISOString().substring(0, 16),
+          uploaded_at: d.uploaded_at ? d.uploaded_at.replace('T', ' ').substring(0, 16) : (d.created_at ? d.created_at.replace('T', ' ').substring(0, 16) : new Date().toISOString().substring(0, 16)),
           uploaded_by_name: d.uploaded_by_name || 'Collaborateur',
-          url: d.file_url || undefined,
+          url: d.storage_path || d.file_url || undefined,
         }));
 
       return {
@@ -440,15 +440,19 @@ export const dbSaveActivity = async (activity: Activity): Promise<boolean> => {
   }
 };
 
-/** Renvoie le prochain code ACT-AAAA-NNNN disponible à partir d'une liste de codes. */
-export const nextActivityCode = (codes: string[]): string => {
+/** Génère le prochain code séquentiel PREFIX-AAAA-NNNN garanti supérieur à tous les codes existants. */
+export const nextSequentialCode = (prefix: string, codes: string[], minStart = 100, padLength = 4): string => {
   const year = new Date().getFullYear();
   const max = codes.reduce((m, c) => {
-    const n = parseInt(String(c || '').split('-').pop() || '0', 10);
+    const parts = String(c || '').split('-');
+    const n = parseInt(parts[parts.length - 1] || '0', 10);
     return Number.isFinite(n) && n > m ? n : m;
-  }, 100);
-  return `ACT-${year}-${String(max + 1).padStart(4, '0')}`;
+  }, minStart);
+  return `${prefix}-${year}-${String(max + 1).padStart(padLength, '0')}`;
 };
+
+/** Renvoie le prochain code ACT-AAAA-NNNN disponible à partir d'une liste de codes. */
+export const nextActivityCode = (codes: string[]): string => nextSequentialCode('ACT', codes, 100, 4);
 
 /**
  * Enregistre une activité en garantissant l'unicité du code.
@@ -616,6 +620,32 @@ export const dbAddActivityComment = async (activityId: string, comment: Activity
 // PERSISTANCE DIRECTE COURRIERS & DOSSIERS & GED (PHASE 2)
 // ==============================================================================
 
+const upsertWithUniqueCode = async <T extends Record<string, any>>(
+  table: string,
+  codeColumn: string,
+  prefix: string,
+  minStart: number,
+  padLength: number,
+  buildPayload: (code: string) => T,
+  initialCode: string
+): Promise<string | null> => {
+  if (!isSupabaseConfigured()) return null;
+  let code = initialCode;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const payload = buildPayload(code);
+    const { error } = await supabase.from(table).upsert(payload);
+    if (!error) return code;
+    if (error.code !== '23505') {
+      console.error(`Erreur upsertWithUniqueCode (${table}):`, error.message);
+      return null;
+    }
+    const { data } = await supabase.from(table).select(codeColumn);
+    const existing = (data || []).map((r: any) => r[codeColumn]);
+    code = nextSequentialCode(prefix, [...existing, code], minStart, padLength);
+  }
+  return null;
+};
+
 export const dbSaveIncomingMail = async (mail: IncomingMail): Promise<boolean> => {
   if (!isSupabaseConfigured()) return false;
   try {
@@ -637,8 +667,6 @@ export const dbSaveIncomingMail = async (mail: IncomingMail): Promise<boolean> =
       scanned_doc_name: mail.scanned_doc_name || null,
       scanned_doc_url: mail.scanned_doc_url || null,
       observations: mail.observations || null,
-      linked_folder_id: mail.linked_folder_id || null,
-      linked_folder_number: mail.linked_folder_number || null,
     };
     const { error } = await supabase.from('incoming_mails').upsert(payload);
     if (error) {
@@ -652,6 +680,35 @@ export const dbSaveIncomingMail = async (mail: IncomingMail): Promise<boolean> =
   }
 };
 
+export const dbSaveIncomingMailUnique = async (mail: IncomingMail): Promise<string | null> =>
+  upsertWithUniqueCode(
+    'incoming_mails',
+    'register_number',
+    'ARR',
+    897,
+    4,
+    (code) => ({
+      id: ensureUuid(mail.id),
+      register_number: code,
+      receipt_date: mail.receipt_date,
+      reference: mail.reference,
+      sender: mail.sender,
+      sender_type: mail.sender_type || null,
+      subject: mail.subject,
+      mail_type: mail.mail_type,
+      department: mail.department,
+      manager_id: normalizeUserId(mail.manager_id),
+      manager_name: mail.manager_name || null,
+      due_date: mail.due_date,
+      status: mail.status,
+      priority: mail.priority,
+      scanned_doc_name: mail.scanned_doc_name || null,
+      scanned_doc_url: mail.scanned_doc_url || null,
+      observations: mail.observations || null,
+    }),
+    mail.register_number
+  );
+
 export const dbUpdateIncomingMail = async (id: string, updates: Partial<IncomingMail>): Promise<boolean> => {
   if (!isSupabaseConfigured()) return false;
   try {
@@ -659,8 +716,6 @@ export const dbUpdateIncomingMail = async (id: string, updates: Partial<Incoming
     if (updates.status !== undefined) payload.status = updates.status;
     if (updates.manager_id !== undefined) payload.manager_id = normalizeUserId(updates.manager_id);
     if (updates.manager_name !== undefined) payload.manager_name = updates.manager_name;
-    if (updates.linked_folder_id !== undefined) payload.linked_folder_id = updates.linked_folder_id;
-    if (updates.linked_folder_number !== undefined) payload.linked_folder_number = updates.linked_folder_number;
     if (updates.observations !== undefined) payload.observations = updates.observations;
 
     const { error } = await supabase.from('incoming_mails').update(payload).eq('id', id);
@@ -704,6 +759,31 @@ export const dbSaveOutgoingMail = async (mail: OutgoingMail): Promise<boolean> =
     return false;
   }
 };
+
+export const dbSaveOutgoingMailUnique = async (mail: OutgoingMail): Promise<string | null> =>
+  upsertWithUniqueCode(
+    'outgoing_mails',
+    'mail_number',
+    'DEP',
+    414,
+    4,
+    (code) => ({
+      id: ensureUuid(mail.id),
+      mail_number: code,
+      send_date: mail.send_date,
+      reference: mail.reference,
+      recipient: mail.recipient,
+      subject: mail.subject,
+      mail_type: mail.mail_type,
+      manager_id: normalizeUserId(mail.manager_id),
+      manager_name: mail.manager_name,
+      status: mail.status,
+      document_name: mail.document_name || null,
+      document_url: mail.document_url || null,
+      linked_incoming_id: mail.linked_incoming_id ? ensureUuid(mail.linked_incoming_id) : null,
+    }),
+    mail.mail_number
+  );
 
 export const dbUpdateOutgoingMail = async (id: string, updates: Partial<OutgoingMail>): Promise<boolean> => {
   if (!isSupabaseConfigured()) return false;
@@ -759,6 +839,34 @@ export const dbSaveFolder = async (folder: Folder): Promise<boolean> => {
     return false;
   }
 };
+
+export const dbSaveFolderUnique = async (folder: Folder): Promise<string | null> =>
+  upsertWithUniqueCode(
+    'folders',
+    'folder_number',
+    'DOS',
+    90,
+    4,
+    (code) => ({
+      id: ensureUuid(folder.id),
+      folder_number: code,
+      folder_type: folder.folder_type,
+      applicant: folder.applicant,
+      structure: folder.structure,
+      receipt_date: folder.receipt_date,
+      manager_id: normalizeUserId(folder.manager_id),
+      manager_name: folder.manager_name,
+      priority: folder.priority,
+      status: folder.status,
+      progress_percentage: folder.progress_percentage || 0,
+      due_date: folder.due_date,
+      decision: folder.decision || 'En attente',
+      decision_date: folder.decision_date || null,
+      decision_notes: folder.decision_notes || null,
+      observations: folder.observations || null,
+    }),
+    folder.folder_number
+  );
 
 export const dbUpdateFolder = async (id: string, updates: Partial<Folder>): Promise<boolean> => {
   if (!isSupabaseConfigured()) return false;
@@ -863,6 +971,33 @@ export const dbSaveEstablishment = async (etab: Establishment): Promise<boolean>
   }
 };
 
+export const dbSaveEstablishmentUnique = async (etab: Establishment): Promise<string | null> =>
+  upsertWithUniqueCode(
+    'establishments',
+    'code',
+    'ETAB',
+    10,
+    4,
+    (code) => ({
+      id: ensureUuid(etab.id),
+      code,
+      name: etab.name,
+      establishment_type: etab.establishment_type,
+      owner: etab.owner,
+      responsible_pharmacist: etab.responsible_pharmacist,
+      address: etab.address,
+      city: etab.city,
+      department: etab.department,
+      phone: etab.phone || null,
+      email: etab.email || null,
+      status: etab.status,
+      authorization_number: etab.authorization_number,
+      auth_date: etab.auth_date,
+      expiry_date: etab.expiry_date || null,
+    }),
+    etab.code
+  );
+
 export const dbUpdateEstablishment = async (id: string, updates: Partial<Establishment>): Promise<boolean> => {
   if (!isSupabaseConfigured()) return false;
   try {
@@ -924,6 +1059,40 @@ export const dbSaveSignal = async (sig: SignalItem): Promise<boolean> => {
   }
 };
 
+export const dbSaveSignalUnique = async (sig: SignalItem): Promise<string | null> =>
+  upsertWithUniqueCode(
+    'signals_vigilance',
+    'signal_number',
+    'SIG',
+    88,
+    4,
+    (code) => ({
+      id: ensureUuid(sig.id),
+      signal_number: code,
+      receipt_date: sig.receipt_date,
+      reporter_name: sig.reporter_name,
+      reporter_type: sig.reporter_type,
+      product_name: sig.product_name,
+      batch_number: sig.batch_number,
+      manufacturer: sig.manufacturer || null,
+      signal_type: sig.signal_type,
+      severity: sig.severity,
+      description: sig.description,
+      manager_id: normalizeUserId(sig.manager_id),
+      manager_name: sig.manager_name,
+      workflow_step: sig.workflow_step,
+      status: sig.status,
+      sample_taken: Boolean(sig.sample_taken),
+      sample_code: sig.sample_code || null,
+      lab_name: sig.lab_name || null,
+      lab_result: sig.lab_result || null,
+      imputability_score: sig.imputability_score || null,
+      conclusion: sig.conclusion || null,
+      corrective_actions: sig.corrective_actions || null,
+    }),
+    sig.signal_number
+  );
+
 export const dbUpdateSignal = async (id: string, updates: Partial<SignalItem>): Promise<boolean> => {
   if (!isSupabaseConfigured()) return false;
   try {
@@ -983,6 +1152,32 @@ export const dbSaveTraining = async (tr: TrainingItem): Promise<boolean> => {
   }
 };
 
+export const dbSaveTrainingUnique = async (tr: TrainingItem): Promise<string | null> =>
+  upsertWithUniqueCode(
+    'trainings',
+    'training_code',
+    'FORM',
+    17,
+    3,
+    (code) => ({
+      id: ensureUuid(tr.id),
+      training_code: code,
+      participant_name: tr.participant_name,
+      function_title: tr.function_title,
+      structure: tr.structure,
+      region: tr.region,
+      department: tr.department,
+      theme: tr.theme,
+      training_date: tr.training_date,
+      trainer_name: tr.trainer_name,
+      duration_hours: tr.duration_hours || 8,
+      result: tr.result,
+      certificate_issued: Boolean(tr.certificate_issued),
+      certificate_number: tr.certificate_number || null,
+    }),
+    tr.training_code
+  );
+
 export const dbUpdateTraining = async (id: string, updates: Partial<TrainingItem>): Promise<boolean> => {
   if (!isSupabaseConfigured()) return false;
   try {
@@ -1031,6 +1226,30 @@ export const dbSaveAlert = async (al: VigilanceAlert): Promise<boolean> => {
     return false;
   }
 };
+
+export const dbSaveAlertUnique = async (al: VigilanceAlert): Promise<string | null> =>
+  upsertWithUniqueCode(
+    'alerts',
+    'alert_number',
+    'ALT',
+    4,
+    3,
+    (code) => ({
+      id: ensureUuid(al.id),
+      alert_number: code,
+      alert_date: al.alert_date,
+      source: al.source,
+      product_name: al.product_name,
+      nature: al.nature,
+      risk_level: al.risk_level,
+      description: al.description,
+      actions_required: al.actions_required,
+      manager_name: al.manager_name,
+      status: al.status,
+      closing_date: al.closing_date || null,
+    }),
+    al.alert_number
+  );
 
 export const dbUpdateAlert = async (id: string, updates: Partial<VigilanceAlert>): Promise<boolean> => {
   if (!isSupabaseConfigured()) return false;
@@ -1105,27 +1324,8 @@ export const dbSaveNotification = async (notif: NotificationItem): Promise<boole
 };
 
 export const clearAllDatabaseData = async (): Promise<boolean> => {
-  if (!isSupabaseConfigured()) return false;
-  try {
-    await Promise.allSettled([
-      supabase.from('activity_comments').delete().neq('id', '00000000-0000-0000-0000-000000000000'),
-      supabase.from('tasks').delete().neq('id', '00000000-0000-0000-0000-000000000000'),
-      supabase.from('activities').delete().neq('id', '00000000-0000-0000-0000-000000000000'),
-      supabase.from('incoming_mails').delete().neq('id', '00000000-0000-0000-0000-000000000000'),
-      supabase.from('outgoing_mails').delete().neq('id', '00000000-0000-0000-0000-000000000000'),
-      supabase.from('folders').delete().neq('id', '00000000-0000-0000-0000-000000000000'),
-      supabase.from('documents').delete().neq('id', '00000000-0000-0000-0000-000000000000'),
-      supabase.from('establishments').delete().neq('id', '00000000-0000-0000-0000-000000000000'),
-      supabase.from('signals_vigilance').delete().neq('id', '00000000-0000-0000-0000-000000000000'),
-      supabase.from('trainings').delete().neq('id', '00000000-0000-0000-0000-000000000000'),
-      supabase.from('alerts').delete().neq('id', '00000000-0000-0000-0000-000000000000'),
-      supabase.from('audit_logs').delete().neq('id', '00000000-0000-0000-0000-000000000000'),
-      supabase.from('notifications').delete().neq('id', '00000000-0000-0000-0000-000000000000'),
-    ]);
-    return true;
-  } catch (e) {
-    console.error('Exception clearAllDatabaseData:', e);
-    return false;
-  }
+  // Désactivé par sécurité : aucune action navigateur ne doit effacer la base de production.
+  console.warn('clearAllDatabaseData désactivé pour protéger les données de production.');
+  return false;
 };
 
