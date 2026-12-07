@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { useApp } from '@/context/AppContext';
 import {
   computeInstanceReminders,
@@ -41,6 +42,7 @@ const QUICK_PROMPTS = [
 ];
 
 export const AiAssistantWidget: React.FC = () => {
+  const pathname = usePathname();
   const {
     currentUser,
     allUsers,
@@ -50,6 +52,7 @@ export const AiAssistantWidget: React.FC = () => {
     folders,
     signals,
     alerts,
+    unreadChatCount,
     sendChatMessage,
     showToast,
   } = useApp();
@@ -150,28 +153,43 @@ export const AiAssistantWidget: React.FC = () => {
 
   return (
     <>
-      {/* Bouton flottant Assistant IA */}
+      {/* Boutons flottants circulaires compacts : Messagerie + Assistant IA */}
       {!isOpen && (
-        <button
-          onClick={() => setIsOpen(true)}
-          className="fixed bottom-5 right-5 z-40 flex items-center gap-2.5 px-4 py-3 rounded-2xl bg-gradient-to-r from-blue-600 via-indigo-600 to-emerald-600 text-white shadow-xl hover:shadow-2xl hover:scale-[1.02] transition-all cursor-pointer border border-white/20"
-          title="Ouvrir l'Assistant IA & Rappels d'instances"
-        >
-          <div className="relative">
+        <div className="fixed bottom-4 right-4 z-40 flex items-center gap-2.5">
+          {!pathname?.startsWith('/messages') && (
+            <Link
+              href="/messages"
+              className="relative w-11 h-11 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white shadow-lg hover:shadow-xl hover:scale-105 transition-all flex items-center justify-center border border-white/25"
+              title="Messagerie instantanée DLVS"
+              aria-label="Messagerie instantanée"
+            >
+              <MessageSquare className="w-5 h-5" />
+              {unreadChatCount > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-black flex items-center justify-center ring-2 ring-white">
+                  {unreadChatCount > 99 ? '99+' : unreadChatCount}
+                </span>
+              )}
+            </Link>
+          )}
+
+          <button
+            onClick={() => setIsOpen(true)}
+            className="relative w-11 h-11 rounded-full bg-gradient-to-br from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white shadow-lg hover:shadow-xl hover:scale-105 transition-all flex items-center justify-center cursor-pointer border border-white/25"
+            title={
+              totalBadgeCount > 0
+                ? `Assistant IA ACTIVIA — ${totalBadgeCount} rappel(s) actif(s)`
+                : "Assistant IA ACTIVIA — Rappels & Instances"
+            }
+            aria-label="Assistant IA"
+          >
             <Sparkles className="w-5 h-5" />
             {totalBadgeCount > 0 && (
-              <span className="absolute -top-2 -right-2.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-black flex items-center justify-center ring-2 ring-white">
+              <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-black flex items-center justify-center ring-2 ring-white">
                 {totalBadgeCount > 99 ? '99+' : totalBadgeCount}
               </span>
             )}
-          </div>
-          <div className="text-left hidden sm:block">
-            <div className="text-xs font-black leading-none">Assistant IA</div>
-            <div className="text-[10px] text-blue-100 font-medium mt-0.5">
-              {totalBadgeCount > 0 ? `${totalBadgeCount} rappel(s) actif(s)` : 'Rappels & Instances'}
-            </div>
-          </div>
-        </button>
+          </button>
+        </div>
       )}
 
       {/* Panneau Assistant IA */}
