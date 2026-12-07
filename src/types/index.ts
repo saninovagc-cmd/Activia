@@ -490,6 +490,13 @@ export interface VigilanceAlert {
   closing_date?: string;
 }
 
+export interface ChatAttachment {
+  name: string;
+  file_type: string;
+  size_kb: number;
+  data_url: string;
+}
+
 export interface ChatMessage {
   id: string;
   sender_id: string;
@@ -500,6 +507,7 @@ export interface ChatMessage {
   scope: 'all' | 'dm';
   content: string;
   reference_link?: string;
+  attachment?: ChatAttachment;
   is_read?: boolean;
   created_at: string; // ISO ou YYYY-MM-DD HH:mm
 }

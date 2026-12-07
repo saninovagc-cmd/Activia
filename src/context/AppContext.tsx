@@ -24,7 +24,8 @@ import {
   SignalStep,
   TrainingItem,
   VigilanceAlert,
-  ChatMessage
+  ChatMessage,
+  ChatAttachment
 } from '@/types';
 import { 
   INITIAL_USERS, 
@@ -156,7 +157,7 @@ interface AppContextType {
   // Messagerie Instantanée (Agents & Canal Tous)
   chatMessages: ChatMessage[];
   unreadChatCount: number;
-  sendChatMessage: (recipientId: string, content: string, referenceLink?: string) => ChatMessage | null;
+  sendChatMessage: (recipientId: string, content: string, referenceLink?: string, attachment?: ChatAttachment) => ChatMessage | null;
   markChatThreadAsRead: (threadKey: string) => void;
   refreshChatMessages: () => Promise<void>;
   // Notifications & Audit & Stats
@@ -2360,9 +2361,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // MESSAGERIE INSTANTANÉE (AGENTS & CANAL TOUS)
   // ==========================================
 
-  const sendChatMessage = (recipientId: string, content: string, referenceLink?: string): ChatMessage | null => {
+  const sendChatMessage = (recipientId: string, content: string, referenceLink?: string, attachment?: ChatAttachment): ChatMessage | null => {
     const trimmed = content.trim();
-    if (!trimmed) return null;
+    if (!trimmed && !attachment) return null;
 
     const isAll = recipientId === 'ALL';
     const targetUser = isAll ? null : allUsers.find(u => u.id === recipientId);
@@ -2376,6 +2377,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       scope: isAll ? 'all' : 'dm',
       content: trimmed,
       reference_link: referenceLink,
+      attachment,
       is_read: false,
       created_at: new Date().toISOString().replace('T', ' ').substring(0, 16),
     };

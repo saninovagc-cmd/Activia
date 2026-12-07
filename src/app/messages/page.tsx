@@ -2,8 +2,10 @@
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { useApp } from '@/context/AppContext';
+import { ChatAttachment } from '@/types';
 import {
   MessageSquare,
   Send,
@@ -15,9 +17,15 @@ import {
   ExternalLink,
   CheckCheck,
   User as UserIcon,
+  X,
+  Paperclip,
+  FileText,
+  Download,
+  Image as ImageIcon,
 } from 'lucide-react';
 
 export default function MessagesPage() {
+  const router = useRouter();
   const {
     currentUser,
     allUsers,
@@ -25,6 +33,7 @@ export default function MessagesPage() {
     sendChatMessage,
     markChatThreadAsRead,
     refreshChatMessages,
+    showToast,
   } = useApp();
 
   // 'ALL' = Canal Général (écrire à tous), sinon UUID d'un agent
@@ -32,8 +41,10 @@ export default function MessagesPage() {
   const [mobileShowChat, setMobileShowChat] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [messageInput, setMessageInput] = useState<string>('');
+  const [pendingAttachment, setPendingAttachment] = useState<ChatAttachment | null>(null);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const colleagues = useMemo(() => {
     return allUsers.filter(u => u.id !== currentUser.id && !u.is_hidden);
@@ -122,11 +133,92 @@ export default function MessagesPage() {
     markChatThreadAsRead(threadId);
   };
 
+  const handleCloseMessaging = () => {
+    if (typeof window !== 'undefined' && window.history.length > 1) {
+      router.back();
+    } else {
+      router.push('/dashboard');
+    }
+  };
+
+  const handleFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    const maxBytes = 3 * 1024 * 1024; // 3 Mo max
+    if (!file.type.startsWith('image/') && file.size > maxBytes) {
+      showToast('Le fichier dépasse 3 Mo. Veuillez compresser le document avant envoi.', 'warning');
+      return;
+    }
+
+    const detectType = (f: File) => {
+      if (f.type.startsWith('image/')) return 'Image';
+      if (f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')) return 'PDF';
+      if (f.name.toLowerCase().match(/\.docx?$/)) return 'Word';
+      if (f.name.toLowerCase().match(/\.xlsx?$/)) return 'Excel';
+      return 'Autre';
+    };
+
+    try {
+      let dataUrl: string;
+      let sizeKb = Math.max(1, Math.round(file.size / 1024));
+
+      if (file.type.startsWith('image/') && file.size > 300 * 1024) {
+        // Compression automatique des images volumineuses
+        dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => {
+            const img = new window.Image();
+            img.onload = () => {
+              const canvas = document.createElement('canvas');
+              const maxDim = 1280;
+              let w = img.width;
+              let h = img.height;
+              if (w > maxDim || h > maxDim) {
+                const ratio = Math.min(maxDim / w, maxDim / h);
+                w = Math.round(w * ratio);
+                h = Math.round(h * ratio);
+              }
+              canvas.width = w;
+              canvas.height = h;
+              const ctx = canvas.getContext('2d');
+              ctx?.drawImage(img, 0, 0, w, h);
+              resolve(canvas.toDataURL('image/jpeg', 0.78));
+            };
+            img.onerror = reject;
+            img.src = reader.result as string;
+          };
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+        sizeKb = Math.max(1, Math.round((dataUrl.length * 3) / 4 / 1024));
+      } else {
+        dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result as string);
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+      }
+
+      setPendingAttachment({
+        name: file.name,
+        file_type: detectType(file),
+        size_kb: sizeKb,
+        data_url: dataUrl,
+      });
+    } catch {
+      showToast("Impossible de lire la pièce jointe sélectionnée.", 'error');
+    }
+  };
+
   const handleSend = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!messageInput.trim()) return;
-    sendChatMessage(selectedThread, messageInput.trim());
+    if (!messageInput.trim() && !pendingAttachment) return;
+    sendChatMessage(selectedThread, messageInput.trim(), undefined, pendingAttachment || undefined);
     setMessageInput('');
+    setPendingAttachment(null);
   };
 
   const handleManualRefresh = async () => {
@@ -177,6 +269,14 @@ export default function MessagesPage() {
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-emerald-600' : ''}`} />
               Actualiser
+            </button>
+            <button
+              onClick={handleCloseMessaging}
+              className="px-3 py-2 bg-rose-50 border border-rose-200 hover:bg-rose-100 text-rose-700 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+              title="Fermer la messagerie et revenir à la page précédente"
+            >
+              <X className="w-4 h-4" />
+              Fermer
             </button>
           </div>
         </div>
@@ -374,7 +474,62 @@ export default function MessagesPage() {
                             : 'bg-white text-slate-800 border border-slate-200 rounded-tl-xs'
                         }`}
                       >
-                        <p>{msg.content}</p>
+                        {msg.content && <p>{msg.content}</p>}
+
+                        {msg.attachment && (
+                          <div className={msg.content ? 'mt-2.5' : ''}>
+                            {msg.attachment.file_type === 'Image' && msg.attachment.data_url?.startsWith('data:image/') ? (
+                              <a
+                                href={msg.attachment.data_url}
+                                download={msg.attachment.name}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="block group"
+                              >
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                  src={msg.attachment.data_url}
+                                  alt={msg.attachment.name}
+                                  className="max-h-56 rounded-xl border border-black/10 object-contain bg-black/5"
+                                />
+                                <span
+                                  className={`mt-1 inline-flex items-center gap-1 text-[10px] font-semibold ${
+                                    isMine ? 'text-emerald-100' : 'text-slate-500'
+                                  }`}
+                                >
+                                  <Download className="w-3 h-3" />
+                                  {msg.attachment.name} ({msg.attachment.size_kb} Ko)
+                                </span>
+                              </a>
+                            ) : (
+                              <a
+                                href={msg.attachment.data_url}
+                                download={msg.attachment.name}
+                                className={`flex items-center gap-2.5 p-2.5 rounded-xl border transition-colors ${
+                                  isMine
+                                    ? 'bg-emerald-700/60 border-emerald-400/40 text-white hover:bg-emerald-700'
+                                    : 'bg-slate-50 border-slate-200 text-slate-800 hover:bg-slate-100'
+                                }`}
+                              >
+                                <div
+                                  className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                                    isMine ? 'bg-white/15 text-white' : 'bg-blue-50 text-blue-600'
+                                  }`}
+                                >
+                                  <FileText className="w-4 h-4" />
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                  <p className="text-xs font-bold truncate">{msg.attachment.name}</p>
+                                  <p className={`text-[10px] ${isMine ? 'text-emerald-100' : 'text-slate-500'}`}>
+                                    {msg.attachment.file_type} • {msg.attachment.size_kb} Ko
+                                  </p>
+                                </div>
+                                <Download className="w-4 h-4 shrink-0 opacity-80" />
+                              </a>
+                            )}
+                          </div>
+                        )}
+
                         {msg.reference_link && (
                           <Link
                             href={msg.reference_link}
@@ -422,7 +577,45 @@ export default function MessagesPage() {
                 </select>
               </div>
 
+              {/* Aperçu de la pièce jointe sélectionnée */}
+              {pendingAttachment && (
+                <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-xs">
+                  <div className="flex items-center gap-2 min-w-0">
+                    {pendingAttachment.file_type === 'Image' ? (
+                      <ImageIcon className="w-4 h-4 text-emerald-700 shrink-0" />
+                    ) : (
+                      <FileText className="w-4 h-4 text-emerald-700 shrink-0" />
+                    )}
+                    <span className="font-bold text-emerald-900 truncate">{pendingAttachment.name}</span>
+                    <span className="text-[11px] text-emerald-700 shrink-0">({pendingAttachment.size_kb} Ko)</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPendingAttachment(null)}
+                    className="p-1 rounded-lg hover:bg-emerald-200/70 text-emerald-800 cursor-pointer"
+                    title="Retirer la pièce jointe"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+
               <div className="flex items-end gap-2">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  onChange={handleFileSelected}
+                  accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg,.webp,.txt"
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="p-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-emerald-50 hover:border-emerald-300 hover:text-emerald-700 text-slate-600 transition-colors cursor-pointer shrink-0"
+                  title="Joindre un fichier (PDF, Image, Word, Excel)"
+                >
+                  <Paperclip className="w-4 h-4" />
+                </button>
                 <textarea
                   rows={2}
                   value={messageInput}
@@ -442,7 +635,7 @@ export default function MessagesPage() {
                 />
                 <button
                   type="submit"
-                  disabled={!messageInput.trim()}
+                  disabled={!messageInput.trim() && !pendingAttachment}
                   className="px-4 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer shrink-0"
                 >
                   <Send className="w-4 h-4" />

@@ -93,6 +93,8 @@ export const parseChatFromNotifRow = (n: any): ChatMessage | null => {
       meta = JSON.parse(n.title.slice('CHAT_JSON:'.length));
     }
   } catch {}
+  const linkVal = typeof n.link === 'string' ? n.link : '';
+  const hasDataAttachment = meta.attachment && linkVal.startsWith('data:');
   return {
     id: n.id,
     sender_id: meta.sender_id || n.user_id || '',
@@ -102,7 +104,15 @@ export const parseChatFromNotifRow = (n: any): ChatMessage | null => {
     recipient_name: n.type === 'chat_all' ? 'Tous les agents (DLVS)' : (meta.recipient_name || 'Destinataire'),
     scope: n.type === 'chat_all' ? 'all' : 'dm',
     content: n.message || '',
-    reference_link: n.link || undefined,
+    reference_link: meta.reference_link || (!linkVal.startsWith('data:') && linkVal ? linkVal : undefined),
+    attachment: hasDataAttachment
+      ? {
+          name: meta.attachment.name,
+          file_type: meta.attachment.file_type || 'Autre',
+          size_kb: Number(meta.attachment.size_kb || 0),
+          data_url: linkVal,
+        }
+      : undefined,
     is_read: Boolean(n.is_read),
     created_at: n.created_at ? n.created_at.replace('T', ' ').substring(0, 16) : new Date().toISOString().replace('T', ' ').substring(0, 16),
   };
@@ -1360,20 +1370,28 @@ export const dbSaveNotification = async (notif: NotificationItem): Promise<boole
 export const dbSaveChatMessage = async (msg: ChatMessage): Promise<boolean> => {
   if (!isSupabaseConfigured()) return false;
   try {
-    const meta = {
+    const meta: Record<string, any> = {
       sender_id: msg.sender_id,
       sender_name: msg.sender_name,
       sender_role: msg.sender_role,
       recipient_id: msg.recipient_id,
       recipient_name: msg.recipient_name,
     };
+    if (msg.reference_link) meta.reference_link = msg.reference_link;
+    if (msg.attachment) {
+      meta.attachment = {
+        name: msg.attachment.name,
+        file_type: msg.attachment.file_type,
+        size_kb: msg.attachment.size_kb,
+      };
+    }
     const payload = {
       id: ensureUuid(msg.id),
       user_id: msg.scope === 'all' ? normalizeUserId(msg.sender_id) : normalizeUserId(msg.recipient_id),
       title: `CHAT_JSON:${JSON.stringify(meta)}`,
-      message: msg.content,
+      message: msg.content || (msg.attachment ? `Pièce jointe : ${msg.attachment.name}` : ''),
       type: msg.scope === 'all' ? 'chat_all' : 'chat_dm',
-      link: msg.reference_link || null,
+      link: msg.attachment?.data_url || msg.reference_link || null,
       is_read: false,
     };
     const { error } = await supabase.from('notifications').upsert(payload);
