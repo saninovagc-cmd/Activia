@@ -118,6 +118,23 @@ export const parseChatFromNotifRow = (n: any): ChatMessage | null => {
   };
 };
 
+export const ACTIVIA_AUDIT_ACTIONS = [
+  'CREATE',
+  'UPDATE',
+  'DELETE',
+  'STATUS_CHANGE',
+  'ASSIGN',
+  'LOGIN',
+  'LOGOUT',
+  'COMMENT',
+  'EXPORT',
+] as const;
+
+export const isActiviaAuditLog = (l: { action?: string; module?: string }): boolean => {
+  if (!l || !l.action) return false;
+  return (ACTIVIA_AUDIT_ACTIONS as readonly string[]).includes(l.action);
+};
+
 export const loadAllDataFromDatabase = async (): Promise<{ success: boolean; data?: DatabasePayload; error?: string }> => {
   if (!isSupabaseConfigured()) {
     return { success: false, error: 'Supabase n’est pas configuré' };
@@ -150,7 +167,7 @@ export const loadAllDataFromDatabase = async (): Promise<{ success: boolean; dat
       supabase.from('signals_vigilance').select('*').order('created_at', { ascending: false }),
       supabase.from('trainings').select('*').order('created_at', { ascending: false }),
       supabase.from('alerts').select('*').order('created_at', { ascending: false }),
-      supabase.from('audit_logs').select('*').order('created_at', { ascending: false }).limit(250),
+      supabase.from('audit_logs').select('*').in('action', [...ACTIVIA_AUDIT_ACTIONS]).order('created_at', { ascending: false }).limit(250),
       supabase.from('notifications').select('*').order('created_at', { ascending: false }).limit(100),
     ]);
 

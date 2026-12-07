@@ -78,6 +78,7 @@ import {
   dbSaveAlertUnique,
   dbUpdateAlert,
   dbSaveAuditLog,
+  isActiviaAuditLog,
   dbSaveChatMessage,
   dbLoadChatMessages,
   dbMarkChatMessagesRead,
@@ -317,8 +318,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     mergeDataset('activia_signals', INITIAL_SIGNALS, data.signals || [], s => s.signal_number, setSignals, s => { dbSaveSignalUnique(s); });
     mergeDataset('activia_trainings', INITIAL_TRAININGS, data.trainings || [], t => t.training_code, setTrainings, t => { dbSaveTrainingUnique(t); });
     mergeDataset('activia_alerts', INITIAL_ALERTS, data.alerts || [], a => a.alert_number, setAlerts, a => { dbSaveAlertUnique(a); });
-    if (data.auditLogs && data.auditLogs.length > 0) {
-      setAuditLogs(data.auditLogs);
+    if (data.auditLogs) {
+      const cleanLogs = data.auditLogs.filter(isActiviaAuditLog);
+      setAuditLogs(cleanLogs);
+      try { localStorage.setItem('activia_audit_logs', JSON.stringify(cleanLogs.slice(0, 100))); } catch {}
     }
     if (data.notifications && data.notifications.length > 0) {
       setNotifications(data.notifications);
@@ -577,7 +580,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (storedLogs) {
         try {
           const parsed = JSON.parse(storedLogs);
-          if (Array.isArray(parsed) && parsed.length > 0) setAuditLogs(parsed);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            setAuditLogs(parsed.filter(isActiviaAuditLog));
+          }
         } catch {}
       }
 
