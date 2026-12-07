@@ -101,6 +101,7 @@ export const SidebarContent: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
       items: [
         { name: 'Courriers Entrants / Sortants', href: '/mail' },
         { name: 'Documents & Numérisation GED', href: '/documents' },
+        { name: 'Messagerie Instantanée', href: '/messages' },
       ],
     },
     {
@@ -147,7 +148,7 @@ export const SidebarContent: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
   const getActiveSectionId = (path: string): string => {
     if (path.startsWith('/dashboard') || path.startsWith('/reporting')) return 'pilotage';
     if (path.startsWith('/activities') || path.startsWith('/tasks') || path.startsWith('/calendar')) return 'operationnel';
-    if (path.startsWith('/mail') || path.startsWith('/documents')) return 'administratif';
+    if (path.startsWith('/mail') || path.startsWith('/documents') || path.startsWith('/messages')) return 'administratif';
     if (path.startsWith('/folders') || path.startsWith('/establishments') || path.startsWith('/signals') || path.startsWith('/trainings')) return 'metiers';
     if (path.startsWith('/audit') || path.startsWith('/settings')) return 'donnees';
     return 'metiers';

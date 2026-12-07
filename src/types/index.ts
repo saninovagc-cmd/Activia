@@ -490,4 +490,18 @@ export interface VigilanceAlert {
   closing_date?: string;
 }
 
+export interface ChatMessage {
+  id: string;
+  sender_id: string;
+  sender_name: string;
+  sender_role: string;
+  recipient_id: string; // 'ALL' pour diffusion à tous les agents, sinon UUID de l'agent destinataire
+  recipient_name: string;
+  scope: 'all' | 'dm';
+  content: string;
+  reference_link?: string;
+  is_read?: boolean;
+  created_at: string; // ISO ou YYYY-MM-DD HH:mm
+}
+
 

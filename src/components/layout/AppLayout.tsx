@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
 import { Toast } from '@/components/ui/Toast';
+import { AiAssistantWidget } from '@/components/assistant/AiAssistantWidget';
 import { useApp } from '@/context/AppContext';
 
 export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -41,6 +42,9 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
           {children}
         </main>
       </div>
+
+      {/* Assistant IA & Rappels d'instances */}
+      <AiAssistantWidget />
 
       {/* Universal feedback toast */}
       <Toast />

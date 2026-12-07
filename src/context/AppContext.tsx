@@ -23,7 +23,8 @@ import {
   SignalItem,
   SignalStep,
   TrainingItem,
-  VigilanceAlert
+  VigilanceAlert,
+  ChatMessage
 } from '@/types';
 import { 
   INITIAL_USERS, 
@@ -76,6 +77,9 @@ import {
   dbSaveAlertUnique,
   dbUpdateAlert,
   dbSaveAuditLog,
+  dbSaveChatMessage,
+  dbLoadChatMessages,
+  dbMarkChatMessagesRead,
   ensureUuid,
   generateUuid,
   USER_ID_MAP
@@ -149,6 +153,12 @@ interface AppContextType {
   createOutgoingResponseMail: (incomingMailId: string, subject?: string, notes?: string) => OutgoingMail;
   createFolderFromMail: (incomingMailId: string, folderType?: FolderType) => Folder;
   createAlertFromSignal: (signalId: string, riskLevel?: 'Faible' | 'Moyen' | 'Élevé' | 'Urgent', actionsRequired?: string) => VigilanceAlert;
+  // Messagerie Instantanée (Agents & Canal Tous)
+  chatMessages: ChatMessage[];
+  unreadChatCount: number;
+  sendChatMessage: (recipientId: string, content: string, referenceLink?: string) => ChatMessage | null;
+  markChatThreadAsRead: (threadKey: string) => void;
+  refreshChatMessages: () => Promise<void>;
   // Notifications & Audit & Stats
   notifications: NotificationItem[];
   unreadNotificationCount: number;
@@ -175,6 +185,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [trainings, setTrainings] = useState<TrainingItem[]>(INITIAL_TRAININGS);
   const [alerts, setAlerts] = useState<VigilanceAlert[]>(INITIAL_ALERTS);
   const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_NOTIFICATIONS);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [chatReadMap, setChatReadMap] = useState<Record<string, string>>({});
   const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>(INITIAL_AUDIT_LOGS);
   const [toast, setToast] = useState<{ id: string; message: string; type: 'success' | 'info' | 'warning' | 'error' } | null>(null);
   const [isDbConnected, setIsDbConnected] = useState<boolean>(true);
@@ -309,6 +321,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     if (data.notifications && data.notifications.length > 0) {
       setNotifications(data.notifications);
+    }
+    if (data.chatMessages) {
+      mergeDataset('activia_chat_messages', [], data.chatMessages, m => m.id, setChatMessages, m => { dbSaveChatMessage(m); });
     }
   };
 
@@ -572,6 +587,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           if (Array.isArray(parsed)) setNotifications(parsed);
         } catch {}
       }
+
+      const storedChat = localStorage.getItem('activia_chat_messages');
+      if (storedChat) {
+        try {
+          const parsed = JSON.parse(storedChat);
+          if (Array.isArray(parsed)) setChatMessages(parsed);
+        } catch {}
+      }
+
+      const storedReadMap = localStorage.getItem('activia_chat_read_map');
+      if (storedReadMap) {
+        try {
+          const parsed = JSON.parse(storedReadMap);
+          if (parsed && typeof parsed === 'object') setChatReadMap(parsed);
+        } catch {}
+      }
     } catch (e) {
       console.warn('Erreur lecture LocalStorage initiale', e);
     }
@@ -615,13 +646,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     safeSet('activia_documents', documents);
     safeSet('activia_alerts', alerts);
     safeSet('activia_notifications', notifications);
+    safeSet('activia_chat_messages', chatMessages.slice(-300));
+    safeSet('activia_chat_read_map', chatReadMap);
     safeSet('activia_incoming_mails', incomingMails);
     safeSet('activia_folders', folders);
     safeSet('activia_signals', signals);
     safeSet('activia_trainings', trainings);
     safeSet('activia_establishments', establishments);
     safeSet('activia_audit_logs', auditLogs.slice(0, 100));
-  }, [allUsers, isAuthenticated, currentUser, activities, incomingMails, outgoingMails, folders, documents, establishments, signals, trainings, alerts, auditLogs, notifications]);
+  }, [allUsers, isAuthenticated, currentUser, activities, incomingMails, outgoingMails, folders, documents, establishments, signals, trainings, alerts, auditLogs, notifications, chatMessages, chatReadMap]);
+
+  // Synchronisation périodique de la messagerie instantanée (toutes les 10s quand connecté)
+  const refreshChatMessages = async () => {
+    const remote = await dbLoadChatMessages();
+    if (remote) {
+      mergeDataset('activia_chat_messages', [], remote, m => m.id, setChatMessages, m => { dbSaveChatMessage(m); });
+    }
+  };
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const interval = setInterval(() => {
+      refreshChatMessages().catch(() => {});
+    }, 10000);
+    return () => clearInterval(interval);
+  }, [isAuthenticated]);
 
   const allTasks: Task[] = activities.flatMap(act => act.tasks || []);
 
@@ -2307,6 +2356,81 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
   };
 
+  // ==========================================
+  // MESSAGERIE INSTANTANÉE (AGENTS & CANAL TOUS)
+  // ==========================================
+
+  const sendChatMessage = (recipientId: string, content: string, referenceLink?: string): ChatMessage | null => {
+    const trimmed = content.trim();
+    if (!trimmed) return null;
+
+    const isAll = recipientId === 'ALL';
+    const targetUser = isAll ? null : allUsers.find(u => u.id === recipientId);
+    const newMsg: ChatMessage = {
+      id: generateUuid(),
+      sender_id: currentUser.id,
+      sender_name: currentUser.full_name,
+      sender_role: currentUser.role_label || currentUser.title || 'Agent',
+      recipient_id: isAll ? 'ALL' : (targetUser?.id || recipientId),
+      recipient_name: isAll ? 'Tous les agents (DLVS)' : (targetUser?.full_name || 'Agent'),
+      scope: isAll ? 'all' : 'dm',
+      content: trimmed,
+      reference_link: referenceLink,
+      is_read: false,
+      created_at: new Date().toISOString().replace('T', ' ').substring(0, 16),
+    };
+
+    setChatMessages(prev => {
+      const updated = [...prev, newMsg];
+      try { localStorage.setItem('activia_chat_messages', JSON.stringify(updated.slice(-300))); } catch {}
+      return updated;
+    });
+
+    // Marquer le fil courant comme lu pour l'expéditeur
+    const threadKey = isAll ? `${currentUser.id}:ALL` : `${currentUser.id}:${newMsg.recipient_id}`;
+    setChatReadMap(prev => ({ ...prev, [threadKey]: newMsg.created_at }));
+
+    dbSaveChatMessage(newMsg).then(ok => {
+      if (!ok) {
+        showToast("ATTENTION : le message n'a pas pu être transmis au serveur. Il sera renvoyé automatiquement.", 'error');
+      }
+    });
+
+    return newMsg;
+  };
+
+  const markChatThreadAsRead = (threadKey: string) => {
+    const now = new Date().toISOString().replace('T', ' ').substring(0, 16);
+    const mapKey = `${currentUser.id}:${threadKey}`;
+    setChatReadMap(prev => {
+      if (prev[mapKey] === now) return prev;
+      return { ...prev, [mapKey]: now };
+    });
+
+    if (threadKey !== 'ALL') {
+      const unreadIds = chatMessages
+        .filter(m => m.scope === 'dm' && m.sender_id === threadKey && m.recipient_id === currentUser.id && !m.is_read)
+        .map(m => m.id);
+      if (unreadIds.length > 0) {
+        setChatMessages(prev => prev.map(m => unreadIds.includes(m.id) ? { ...m, is_read: true } : m));
+        dbMarkChatMessagesRead(unreadIds);
+      }
+    }
+  };
+
+  const unreadChatCount = chatMessages.filter(m => {
+    if (m.sender_id === currentUser.id) return false;
+    if (m.scope === 'all') {
+      const lastRead = chatReadMap[`${currentUser.id}:ALL`] || '';
+      return m.created_at > lastRead;
+    }
+    if (m.scope === 'dm' && m.recipient_id === currentUser.id) {
+      const lastRead = chatReadMap[`${currentUser.id}:${m.sender_id}`] || '';
+      return !m.is_read && m.created_at > lastRead;
+    }
+    return false;
+  }).length;
+
   // Notifications
   const markNotificationAsRead = (id: string) => {
     setNotifications(prev => prev.map(n => n.id === id ? { ...n, is_read: true } : n));
@@ -2408,6 +2532,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         unreadNotificationCount,
         markNotificationAsRead,
         markAllNotificationsAsRead,
+        chatMessages,
+        unreadChatCount,
+        sendChatMessage,
+        markChatThreadAsRead,
+        refreshChatMessages,
         auditLogs,
         stats: computedStats,
         resetToDefaultData,

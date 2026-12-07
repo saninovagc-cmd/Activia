@@ -32,7 +32,8 @@ import {
   User as UserIcon,
   Phone,
   AtSign,
-  Briefcase
+  Briefcase,
+  MessageSquare
 } from 'lucide-react';
 
 export const Header: React.FC<{ onToggleSidebar?: () => void }> = ({ onToggleSidebar }) => {
@@ -45,6 +46,7 @@ export const Header: React.FC<{ onToggleSidebar?: () => void }> = ({ onToggleSid
     updateUserProfile,
     notifications, 
     unreadNotificationCount, 
+    unreadChatCount,
     markNotificationAsRead, 
     markAllNotificationsAsRead,
     activities,
@@ -461,6 +463,20 @@ export const Header: React.FC<{ onToggleSidebar?: () => void }> = ({ onToggleSid
             </div>
           )}
         </div>
+
+        {/* Messagerie Instantanée */}
+        <Link
+          href="/messages"
+          className="relative p-2.5 rounded-xl text-white hover:bg-emerald-800 transition-colors cursor-pointer"
+          title="Messagerie instantanée DLVS"
+        >
+          <MessageSquare className="w-5 h-5 text-white" />
+          {unreadChatCount > 0 && (
+            <span className="absolute top-1 right-1 flex h-4 min-w-[16px] px-1 items-center justify-center rounded-full bg-rose-600 text-[10px] font-bold text-white shadow-xs">
+              {unreadChatCount > 99 ? '99+' : unreadChatCount}
+            </span>
+          )}
+        </Link>
 
         {/* Notifications Dropdown */}
         <div className="relative" ref={notifRef}>

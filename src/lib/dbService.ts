@@ -13,7 +13,8 @@ import {
   VigilanceAlert, 
   AuditLogItem, 
   NotificationItem,
-  UserProfile
+  UserProfile,
+  ChatMessage
 } from '@/types';
 
 // Regex validation UUID v4
@@ -80,8 +81,32 @@ export interface DatabasePayload {
   alerts?: VigilanceAlert[];
   auditLogs?: AuditLogItem[];
   notifications?: NotificationItem[];
+  chatMessages?: ChatMessage[];
   profiles?: UserProfile[];
 }
+
+export const parseChatFromNotifRow = (n: any): ChatMessage | null => {
+  if (n.type !== 'chat_all' && n.type !== 'chat_dm') return null;
+  let meta: any = {};
+  try {
+    if (typeof n.title === 'string' && n.title.startsWith('CHAT_JSON:')) {
+      meta = JSON.parse(n.title.slice('CHAT_JSON:'.length));
+    }
+  } catch {}
+  return {
+    id: n.id,
+    sender_id: meta.sender_id || n.user_id || '',
+    sender_name: meta.sender_name || 'Agent DLVS',
+    sender_role: meta.sender_role || 'Agent',
+    recipient_id: n.type === 'chat_all' ? 'ALL' : (meta.recipient_id || n.user_id || ''),
+    recipient_name: n.type === 'chat_all' ? 'Tous les agents (DLVS)' : (meta.recipient_name || 'Destinataire'),
+    scope: n.type === 'chat_all' ? 'all' : 'dm',
+    content: n.message || '',
+    reference_link: n.link || undefined,
+    is_read: Boolean(n.is_read),
+    created_at: n.created_at ? n.created_at.replace('T', ' ').substring(0, 16) : new Date().toISOString().replace('T', ' ').substring(0, 16),
+  };
+};
 
 export const loadAllDataFromDatabase = async (): Promise<{ success: boolean; data?: DatabasePayload; error?: string }> => {
   if (!isSupabaseConfigured()) {
@@ -369,16 +394,24 @@ export const loadAllDataFromDatabase = async (): Promise<{ success: boolean; dat
       created_at: l.created_at ? l.created_at.replace('T', ' ').substring(0, 16) : '',
     }));
 
-    const notifications: NotificationItem[] = (notifsRes.data || []).map((n: any) => ({
-      id: n.id,
-      user_id: n.user_id || '',
-      title: n.title,
-      message: n.message,
-      type: n.type || 'system',
-      link: n.link,
-      is_read: Boolean(n.is_read),
-      created_at: n.created_at ? n.created_at.replace('T', ' ').substring(0, 16) : '',
-    }));
+    const rawNotifs = notifsRes.data || [];
+    const chatMessages: ChatMessage[] = rawNotifs
+      .map((n: any) => parseChatFromNotifRow(n))
+      .filter((m: ChatMessage | null): m is ChatMessage => m !== null)
+      .reverse();
+
+    const notifications: NotificationItem[] = rawNotifs
+      .filter((n: any) => n.type !== 'chat_all' && n.type !== 'chat_dm')
+      .map((n: any) => ({
+        id: n.id,
+        user_id: n.user_id || '',
+        title: n.title,
+        message: n.message,
+        type: n.type || 'system',
+        link: n.link,
+        is_read: Boolean(n.is_read),
+        created_at: n.created_at ? n.created_at.replace('T', ' ').substring(0, 16) : '',
+      }));
 
     return {
       success: true,
@@ -394,6 +427,7 @@ export const loadAllDataFromDatabase = async (): Promise<{ success: boolean; dat
         alerts,
         auditLogs,
         notifications,
+        chatMessages,
       },
     };
   } catch (err: unknown) {
@@ -1319,6 +1353,69 @@ export const dbSaveNotification = async (notif: NotificationItem): Promise<boole
     return true;
   } catch (e) {
     console.error('Exception dbSaveNotification:', e);
+    return false;
+  }
+};
+
+export const dbSaveChatMessage = async (msg: ChatMessage): Promise<boolean> => {
+  if (!isSupabaseConfigured()) return false;
+  try {
+    const meta = {
+      sender_id: msg.sender_id,
+      sender_name: msg.sender_name,
+      sender_role: msg.sender_role,
+      recipient_id: msg.recipient_id,
+      recipient_name: msg.recipient_name,
+    };
+    const payload = {
+      id: ensureUuid(msg.id),
+      user_id: msg.scope === 'all' ? normalizeUserId(msg.sender_id) : normalizeUserId(msg.recipient_id),
+      title: `CHAT_JSON:${JSON.stringify(meta)}`,
+      message: msg.content,
+      type: msg.scope === 'all' ? 'chat_all' : 'chat_dm',
+      link: msg.reference_link || null,
+      is_read: false,
+    };
+    const { error } = await supabase.from('notifications').upsert(payload);
+    if (error) {
+      console.error('Erreur dbSaveChatMessage Supabase:', error.message);
+      return false;
+    }
+    return true;
+  } catch (e) {
+    console.error('Exception dbSaveChatMessage:', e);
+    return false;
+  }
+};
+
+export const dbLoadChatMessages = async (): Promise<ChatMessage[] | null> => {
+  if (!isSupabaseConfigured()) return null;
+  try {
+    const { data, error } = await supabase
+      .from('notifications')
+      .select('*')
+      .in('type', ['chat_all', 'chat_dm'])
+      .order('created_at', { ascending: true })
+      .limit(300);
+    if (error) {
+      console.error('Erreur dbLoadChatMessages Supabase:', error.message);
+      return null;
+    }
+    return (data || [])
+      .map((n: any) => parseChatFromNotifRow(n))
+      .filter((m: ChatMessage | null): m is ChatMessage => m !== null);
+  } catch (e) {
+    console.error('Exception dbLoadChatMessages:', e);
+    return null;
+  }
+};
+
+export const dbMarkChatMessagesRead = async (ids: string[]): Promise<boolean> => {
+  if (!isSupabaseConfigured() || ids.length === 0) return false;
+  try {
+    const { error } = await supabase.from('notifications').update({ is_read: true }).in('id', ids);
+    return !error;
+  } catch {
     return false;
   }
 };
