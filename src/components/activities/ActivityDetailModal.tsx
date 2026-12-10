@@ -408,6 +408,23 @@ export const ActivityDetailModal: React.FC<ActivityDetailModalProps> = ({
                     Responsable Pilote
                   </span>
                   <p className="font-semibold text-slate-900 mt-1">{activity.manager_name}</p>
+                  {activity.collaborators && activity.collaborators.length > 0 && (
+                    <div className="mt-2 pt-2 border-t border-slate-200/80">
+                      <span className="text-[10px] font-bold uppercase text-slate-400 block mb-1">
+                        Agents impliqués ({activity.collaborators.length})
+                      </span>
+                      <div className="flex flex-wrap gap-1">
+                        {activity.collaborators.map(c => (
+                          <span
+                            key={c.id}
+                            className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-800 border border-blue-200 text-[10px] font-semibold"
+                          >
+                            {c.name}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">

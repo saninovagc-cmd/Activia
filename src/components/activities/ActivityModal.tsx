@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Activity, ActivityStatus, ActivityType, PriorityLevel } from '@/types';
+import { Activity, ActivityStatus, ActivityType, PriorityLevel, Task } from '@/types';
 import { useApp } from '@/context/AppContext';
 import { addDaysToIsoDate, diffDaysIso } from '@/lib/activityPerformanceUtils';
 import {
@@ -9,7 +9,18 @@ import {
   OTHER_ACTIVITY_VALUE,
   findCatalogActivity,
 } from '@/lib/activityCatalog';
-import { X, Save, Calendar, Clock } from 'lucide-react';
+import { X, Save, Calendar, Clock, Plus, Trash2, Users, ChevronDown, ListChecks } from 'lucide-react';
+
+interface DraftSubActivity {
+  tempId: string;
+  title: string;
+  description: string;
+  assigneeId: string;
+  priority: PriorityLevel;
+  delayMode: 'days' | 'date';
+  durationDays: number;
+  dueDate: string;
+}
 
 interface ActivityModalProps {
   isOpen: boolean;
@@ -22,7 +33,7 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
   onClose,
   activityToEdit,
 }) => {
-  const { allUsers, currentUser, addActivity, updateActivity } = useApp();
+  const { allUsers, currentUser, addActivity, updateActivity, addTask } = useApp();
 
   const [selectedCatalogTitle, setSelectedCatalogTitle] = useState('');
   const [title, setTitle] = useState('');
@@ -33,11 +44,17 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
   const [progress, setProgress] = useState(0);
   const [department, setDepartment] = useState('');
   const [managerId, setManagerId] = useState('');
+  const [collaboratorIds, setCollaboratorIds] = useState<string[]>([]);
+  const [showCollabDropdown, setShowCollabDropdown] = useState(false);
   const [startDate, setStartDate] = useState('');
   const [dueDate, setDueDate] = useState('');
   const [delayMode, setDelayMode] = useState<'date' | 'days'>('days');
   const [durationDays, setDurationDays] = useState<number>(7);
   const [associatedFolder, setAssociatedFolder] = useState('');
+
+  // Sous-activités dynamiques
+  const [hasSubActivities, setHasSubActivities] = useState(false);
+  const [subActivities, setSubActivities] = useState<DraftSubActivity[]>([]);
 
   const departments = [
     'Direction (DLVS)',
@@ -71,11 +88,15 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
       setProgress(activityToEdit.progress_percentage);
       setDepartment(activityToEdit.department);
       setManagerId(activityToEdit.manager_id);
+      setCollaboratorIds((activityToEdit.collaborators || []).map(c => c.id));
+      setShowCollabDropdown(false);
       setStartDate(activityToEdit.start_date);
       setDueDate(activityToEdit.due_date);
       setDurationDays(Math.max(1, diffDaysIso(activityToEdit.start_date, activityToEdit.due_date)));
       setDelayMode('date');
       setAssociatedFolder(activityToEdit.associated_folder || '');
+      setHasSubActivities(false);
+      setSubActivities([]);
     } else {
       const today = new Date().toISOString().split('T')[0];
       setSelectedCatalogTitle('');
@@ -87,21 +108,75 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
       setProgress(0);
       setDepartment(currentUser.department || 'Direction (DLVS)');
       setManagerId(currentUser.id);
+      setCollaboratorIds([]);
+      setShowCollabDropdown(false);
       setStartDate(today);
       setDurationDays(7);
       setDueDate(addDaysToIsoDate(today, 7));
       setDelayMode('days');
       setAssociatedFolder('');
+      setHasSubActivities(false);
+      setSubActivities([]);
     }
   }, [activityToEdit, currentUser, isOpen]);
 
   if (!isOpen) return null;
+
+  const visibleUsers = allUsers.filter(u => !u.is_hidden);
+
+  const createEmptySubActivity = (): DraftSubActivity => {
+    const defaultDays = Math.min(3, Math.max(1, durationDays || 3));
+    return {
+      tempId: `sub-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      title: '',
+      description: '',
+      assigneeId: managerId || currentUser.id,
+      priority: 'moyenne',
+      delayMode: 'days',
+      durationDays: defaultDays,
+      dueDate: addDaysToIsoDate(startDate || new Date().toISOString().split('T')[0], defaultDays),
+    };
+  };
+
+  const handleToggleSubActivities = (checked: boolean) => {
+    setHasSubActivities(checked);
+    if (checked && subActivities.length === 0) {
+      setSubActivities([createEmptySubActivity()]);
+    }
+  };
+
+  const addSubActivityRow = () => {
+    setSubActivities(prev => [...prev, createEmptySubActivity()]);
+  };
+
+  const updateSubActivityRow = (tempId: string, patch: Partial<DraftSubActivity>) => {
+    setSubActivities(prev => prev.map(s => (s.tempId === tempId ? { ...s, ...patch } : s)));
+  };
+
+  const removeSubActivityRow = (tempId: string) => {
+    setSubActivities(prev => prev.filter(s => s.tempId !== tempId));
+  };
+
+  const toggleCollaborator = (uid: string) => {
+    setCollaboratorIds(prev => (prev.includes(uid) ? prev.filter(id => id !== uid) : [...prev, uid]));
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
 
     const manager = allUsers.find(u => u.id === managerId) || currentUser;
+    const collaborators = collaboratorIds
+      .filter(id => id !== manager.id)
+      .map(id => {
+        const u = allUsers.find(user => user.id === id);
+        return u ? { id: u.id, name: u.full_name } : null;
+      })
+      .filter((c): c is { id: string; name: string } => c !== null);
+
+    const validDraftSubs = hasSubActivities
+      ? subActivities.filter(s => s.title.trim().length > 0)
+      : [];
 
     if (activityToEdit) {
       updateActivity(activityToEdit.id, {
@@ -114,11 +189,41 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
         department,
         manager_id: manager.id,
         manager_name: manager.full_name,
+        collaborators,
         start_date: startDate,
         due_date: dueDate,
         associated_folder: associatedFolder,
       });
+      validDraftSubs.forEach(s => {
+        const assignee = allUsers.find(u => u.id === s.assigneeId) || manager;
+        addTask({
+          activity_id: activityToEdit.id,
+          title: s.title.trim(),
+          description: s.description.trim(),
+          assignee_id: assignee.id,
+          assignee_name: assignee.full_name,
+          priority: s.priority,
+          status: 'a_faire',
+          due_date: s.dueDate || dueDate,
+        });
+      });
     } else {
+      const preparedTasks: Task[] = validDraftSubs.map(s => {
+        const assignee = allUsers.find(u => u.id === s.assigneeId) || manager;
+        return {
+          id: '',
+          activity_id: '',
+          title: s.title.trim(),
+          description: s.description.trim(),
+          assignee_id: assignee.id,
+          assignee_name: assignee.full_name,
+          priority: s.priority,
+          status: 'a_faire',
+          due_date: s.dueDate || dueDate,
+          created_at: new Date().toISOString().split('T')[0],
+        };
+      });
+
       addActivity({
         title,
         description,
@@ -129,9 +234,11 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
         department,
         manager_id: manager.id,
         manager_name: manager.full_name,
+        collaborators,
         start_date: startDate,
         due_date: dueDate,
         associated_folder: associatedFolder,
+        tasks: preparedTasks,
       });
     }
 
@@ -217,6 +324,173 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
                 />
               </div>
             )}
+
+            {/* Case à cocher : Sous-activités */}
+            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+              <label className="flex items-center justify-between gap-2 cursor-pointer select-none">
+                <span className="flex items-center gap-2 font-bold text-slate-800 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={hasSubActivities}
+                    onChange={(e) => handleToggleSubActivities(e.target.checked)}
+                    className="w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                  />
+                  <ListChecks className="w-4 h-4 text-emerald-600" />
+                  <span>
+                    {activityToEdit
+                      ? 'Ajouter de nouvelles sous-activités à cette activité'
+                      : 'Cette activité comporte des sous-activités'}
+                  </span>
+                </span>
+                {hasSubActivities && (
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                    {subActivities.length} sous-activité(s)
+                  </span>
+                )}
+              </label>
+
+              {hasSubActivities && (
+                <div className="space-y-2.5 pt-2 border-t border-slate-200">
+                  {subActivities.map((sub, idx) => (
+                    <div
+                      key={sub.tempId}
+                      className="p-3 bg-white rounded-xl border border-slate-200 shadow-2xs space-y-2.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-extrabold text-emerald-700 uppercase tracking-wide">
+                          Sous-activité #{idx + 1}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => removeSubActivityRow(sub.tempId)}
+                          className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-md transition-colors cursor-pointer"
+                          title="Supprimer cette sous-activité"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div className="sm:col-span-2">
+                          <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                            Intitulé de la sous-activité <span className="text-rose-500">*</span>
+                          </label>
+                          <input
+                            type="text"
+                            required={hasSubActivities}
+                            value={sub.title}
+                            onChange={(e) => updateSubActivityRow(sub.tempId, { title: e.target.value })}
+                            placeholder="Ex: Préparer les convocations, collecter les dossiers, rédiger le PV..."
+                            className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 font-medium focus:bg-white focus:border-emerald-500 focus:outline-none"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                            Agent chargé
+                          </label>
+                          <select
+                            value={sub.assigneeId}
+                            onChange={(e) => updateSubActivityRow(sub.tempId, { assigneeId: e.target.value })}
+                            className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 font-medium"
+                          >
+                            {visibleUsers.map(u => (
+                              <option key={u.id} value={u.id}>
+                                {u.full_name}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                            Priorité
+                          </label>
+                          <select
+                            value={sub.priority}
+                            onChange={(e) => updateSubActivityRow(sub.tempId, { priority: e.target.value as PriorityLevel })}
+                            className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 font-medium"
+                          >
+                            <option value="basse">Basse</option>
+                            <option value="moyenne">Moyenne</option>
+                            <option value="haute">Haute</option>
+                            <option value="urgente">Urgente</option>
+                          </select>
+                        </div>
+
+                        {/* Délai de la sous-activité : Nombre de jours OU Date limite */}
+                        <div className="sm:col-span-2 p-2.5 rounded-lg bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                          <div className="inline-flex bg-white rounded-md p-0.5 border border-slate-200">
+                            <button
+                              type="button"
+                              onClick={() => updateSubActivityRow(sub.tempId, { delayMode: 'days' })}
+                              className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer ${
+                                sub.delayMode === 'days' ? 'bg-emerald-600 text-white' : 'text-slate-600'
+                              }`}
+                            >
+                              Nb de jours
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => updateSubActivityRow(sub.tempId, { delayMode: 'date' })}
+                              className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer ${
+                                sub.delayMode === 'date' ? 'bg-emerald-600 text-white' : 'text-slate-600'
+                              }`}
+                            >
+                              Date limite
+                            </button>
+                          </div>
+
+                          {sub.delayMode === 'days' ? (
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="number"
+                                min={0}
+                                max={365}
+                                value={sub.durationDays}
+                                onChange={(e) => {
+                                  const d = Math.max(0, parseInt(e.target.value || '0', 10) || 0);
+                                  updateSubActivityRow(sub.tempId, {
+                                    durationDays: d,
+                                    dueDate: addDaysToIsoDate(startDate || new Date().toISOString().split('T')[0], d),
+                                  });
+                                }}
+                                className="w-20 px-2 py-1 bg-white border border-emerald-300 rounded-md font-bold text-slate-900"
+                              />
+                              <span className="text-[11px] font-semibold text-slate-600">
+                                jour(s) → <strong>{sub.dueDate}</strong>
+                              </span>
+                            </div>
+                          ) : (
+                            <input
+                              type="date"
+                              value={sub.dueDate}
+                              onChange={(e) => {
+                                const nd = e.target.value;
+                                updateSubActivityRow(sub.tempId, {
+                                  dueDate: nd,
+                                  durationDays: Math.max(0, diffDaysIso(startDate || new Date().toISOString().split('T')[0], nd)),
+                                });
+                              }}
+                              className="px-2 py-1 bg-white border border-emerald-300 rounded-md font-bold text-slate-900"
+                            />
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+
+                  <button
+                    type="button"
+                    onClick={addSubActivityRow}
+                    className="w-full py-2 rounded-xl border border-dashed border-emerald-400 bg-emerald-50/60 hover:bg-emerald-100/70 text-emerald-800 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Ajouter une autre sous-activité
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Description */}
@@ -285,21 +559,124 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Responsable pilote <span className="text-rose-500">*</span>
-              </label>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label className="block text-xs font-semibold text-slate-700">
+                  Responsable pilote <span className="text-rose-500">*</span>
+                </label>
+                <div className="inline-flex bg-slate-100 rounded-md p-0.5 border border-slate-200">
+                  <button
+                    type="button"
+                    onClick={() => setManagerId(currentUser.id)}
+                    className={`px-2 py-0.5 rounded text-[10px] font-bold transition-colors cursor-pointer ${
+                      managerId === currentUser.id ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:bg-white'
+                    }`}
+                  >
+                    Moi-même
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (managerId === currentUser.id) {
+                        const other = visibleUsers.find(u => u.id !== currentUser.id);
+                        if (other) setManagerId(other.id);
+                      }
+                    }}
+                    className={`px-2 py-0.5 rounded text-[10px] font-bold transition-colors cursor-pointer ${
+                      managerId !== currentUser.id ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-white'
+                    }`}
+                  >
+                    Autre agent
+                  </button>
+                </div>
+              </div>
               <select
                 value={managerId}
                 onChange={(e) => setManagerId(e.target.value)}
                 className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg font-medium text-slate-900"
               >
-                {allUsers.map((u) => (
+                {visibleUsers.map((u) => (
                   <option key={u.id} value={u.id}>
-                    {u.full_name} ({u.role_label})
+                    {u.full_name} {u.id === currentUser.id ? '(Moi-même)' : ''} — {u.role_label}
                   </option>
                 ))}
               </select>
             </div>
+          </div>
+
+          {/* Agents impliqués (Collaborateurs) — Liste déroulante avec cases à cocher */}
+          <div className="relative">
+            <label className="block text-xs font-semibold text-slate-700 mb-1 flex items-center gap-1.5">
+              <Users className="w-3.5 h-3.5 text-blue-600" />
+              Agents impliqués (Collaborateurs — optionnel)
+            </label>
+            <button
+              type="button"
+              onClick={() => setShowCollabDropdown(!showCollabDropdown)}
+              className="w-full px-3 py-2 bg-slate-50 border border-slate-300 hover:border-blue-400 rounded-lg text-left flex items-center justify-between gap-2 transition-colors cursor-pointer"
+            >
+              <span className="text-slate-700 font-medium truncate">
+                {collaboratorIds.length === 0
+                  ? 'Cocher les agents impliqués dans cette activité...'
+                  : `${collaboratorIds.length} agent(s) impliqué(s) sélectionné(s)`}
+              </span>
+              <ChevronDown className={`w-4 h-4 text-slate-500 transition-transform ${showCollabDropdown ? 'rotate-180' : ''}`} />
+            </button>
+
+            {showCollabDropdown && (
+              <div className="mt-1.5 max-h-48 overflow-y-auto bg-white border border-slate-300 rounded-xl shadow-lg p-2 space-y-1">
+                {visibleUsers
+                  .filter(u => u.id !== managerId)
+                  .map(u => {
+                    const checked = collaboratorIds.includes(u.id);
+                    return (
+                      <label
+                        key={u.id}
+                        className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg cursor-pointer transition-colors ${
+                          checked ? 'bg-blue-50 text-blue-900' : 'hover:bg-slate-50 text-slate-700'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleCollaborator(u.id)}
+                          className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <span className="font-bold text-xs block truncate">{u.full_name}</span>
+                          <span className="text-[10px] text-slate-500 block truncate">{u.department}</span>
+                        </div>
+                      </label>
+                    );
+                  })}
+              </div>
+            )}
+
+            {collaboratorIds.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 mt-2">
+                {collaboratorIds
+                  .filter(id => id !== managerId)
+                  .map(id => {
+                    const u = visibleUsers.find(user => user.id === id);
+                    if (!u) return null;
+                    return (
+                      <span
+                        key={id}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 text-blue-800 border border-blue-200 text-[11px] font-semibold"
+                      >
+                        {u.full_name}
+                        <button
+                          type="button"
+                          onClick={() => toggleCollaborator(id)}
+                          className="hover:text-rose-600 cursor-pointer"
+                          title="Retirer"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </span>
+                    );
+                  })}
+              </div>
+            )}
           </div>
 
           {/* Statut & Avancement */}

@@ -235,12 +235,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const mergedRemote = remote.map(r => {
       const l = local.find(a => a.id === r.id);
-      if (!l || !Array.isArray(l.tasks)) return r;
+      if (!l) return r;
+      const mergedCollaborators =
+        (r.collaborators && r.collaborators.length > 0)
+          ? r.collaborators
+          : (l.collaborators || []);
+      if (!Array.isArray(l.tasks)) return { ...r, collaborators: mergedCollaborators };
       const remoteTaskIds = new Set((r.tasks || []).map(t => t.id));
       const missing = l.tasks.filter(t => t && !remoteTaskIds.has(t.id));
-      if (missing.length === 0) return r;
+      if (missing.length === 0) return { ...r, collaborators: mergedCollaborators };
       pendingTasks.push(...missing);
-      return { ...r, tasks: [...(r.tasks || []), ...missing] };
+      return { ...r, collaborators: mergedCollaborators, tasks: [...(r.tasks || []), ...missing] };
     });
 
     const merged = [...localOnly, ...mergedRemote];
@@ -989,6 +994,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const addActivity = (data: Partial<Activity>): Activity => {
     const newId = generateUuid();
     const newCode = nextActivityCode(activities.map(a => a.code));
+    const initialTasks: Task[] = (data.tasks || []).map(t => ({
+      id: t.id || generateUuid(),
+      activity_id: newId,
+      title: t.title || 'Sous-activité',
+      description: t.description || '',
+      assignee_id: t.assignee_id || data.manager_id || currentUser.id,
+      assignee_name: t.assignee_name || (allUsers.find(u => u.id === t.assignee_id)?.full_name || data.manager_name || currentUser.full_name),
+      priority: t.priority || 'moyenne',
+      status: t.status || 'a_faire',
+      due_date: t.due_date || data.due_date || new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0],
+      created_at: new Date().toISOString().split('T')[0],
+    }));
     const newActivity: Activity = {
       id: newId,
       code: newCode,
@@ -1006,7 +1023,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       due_date: data.due_date || new Date(Date.now() + 14 * 86400000).toISOString().split('T')[0],
       associated_folder: data.associated_folder || '',
       documents: [],
-      tasks: [],
+      tasks: initialTasks,
       comments: [],
       created_at: new Date().toISOString().replace('T', ' ').substring(0, 16),
       updated_at: new Date().toISOString().replace('T', ' ').substring(0, 16),
@@ -1030,7 +1047,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             return updated;
           });
         }
-        showToast(`Activité ${savedCode} enregistrée avec succès dans la base de données`, 'success');
+        // Enregistrer les sous-activités rattachées une fois l'activité parente confirmée en base
+        if (initialTasks.length > 0) {
+          initialTasks.forEach(t => dbSaveTask(t));
+        }
+        showToast(
+          initialTasks.length > 0
+            ? `Activité ${savedCode} et ses ${initialTasks.length} sous-activité(s) enregistrées dans la base de données`
+            : `Activité ${savedCode} enregistrée avec succès dans la base de données`,
+          'success'
+        );
       } else {
         showToast("ATTENTION : l'activité n'a pas pu être enregistrée sur le serveur. Elle est conservée sur ce poste et sera renvoyée automatiquement.", 'error');
       }
