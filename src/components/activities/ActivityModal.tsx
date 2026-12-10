@@ -4,6 +4,11 @@ import React, { useState, useEffect } from 'react';
 import { Activity, ActivityStatus, ActivityType, PriorityLevel } from '@/types';
 import { useApp } from '@/context/AppContext';
 import { addDaysToIsoDate, diffDaysIso } from '@/lib/activityPerformanceUtils';
+import {
+  ACTIVITY_CATALOG,
+  OTHER_ACTIVITY_VALUE,
+  findCatalogActivity,
+} from '@/lib/activityCatalog';
 import { X, Save, Calendar, Clock } from 'lucide-react';
 
 interface ActivityModalProps {
@@ -19,6 +24,7 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
 }) => {
   const { allUsers, currentUser, addActivity, updateActivity } = useApp();
 
+  const [selectedCatalogTitle, setSelectedCatalogTitle] = useState('');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [activityType, setActivityType] = useState<ActivityType>('Réglementaire');
@@ -55,6 +61,8 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
 
   useEffect(() => {
     if (activityToEdit) {
+      const match = findCatalogActivity(activityToEdit.title);
+      setSelectedCatalogTitle(match ? match.title : OTHER_ACTIVITY_VALUE);
       setTitle(activityToEdit.title);
       setDescription(activityToEdit.description);
       setActivityType(activityToEdit.activity_type);
@@ -70,6 +78,7 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
       setAssociatedFolder(activityToEdit.associated_folder || '');
     } else {
       const today = new Date().toISOString().split('T')[0];
+      setSelectedCatalogTitle('');
       setTitle('');
       setDescription('');
       setActivityType('Réglementaire');
@@ -152,19 +161,62 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
 
         {/* Modal Form */}
         <form onSubmit={handleSubmit} className="p-6 overflow-y-auto space-y-4 text-xs">
-          {/* Titre */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Titre de l’activité <span className="text-rose-500">*</span>
-            </label>
-            <input
-              type="text"
-              required
+          {/* Activité à réaliser : Liste déroulante standardisée par service + option Autre */}
+          <div className="space-y-2.5">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Activité à réaliser (Référentiel DLVS) <span className="text-rose-500">*</span>
+              </label>
+              <select
+                required
+                value={selectedCatalogTitle}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setSelectedCatalogTitle(val);
+                  if (val === OTHER_ACTIVITY_VALUE) {
+                    setTitle('');
+                  } else {
+                    setTitle(val);
+                    const catalogItem = findCatalogActivity(val);
+                    if (catalogItem) {
+                      setDepartment(catalogItem.department);
+                      setActivityType(catalogItem.defaultType);
+                    }
+                  }
+                }}
+                className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 font-semibold focus:ring-2 focus:ring-blue-600 focus:bg-white focus:outline-none"
+              >
+                <option value="">-- Sélectionner une grande activité du service --</option>
+                {ACTIVITY_CATALOG.map((group) => (
+                  <optgroup key={group.serviceKey} label={`── ${group.serviceLabel} ──`}>
+                    {group.items.map((item) => (
+                      <option key={item.title} value={item.title}>
+                        {item.title}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+                <optgroup label="── Autre activité ──">
+                  <option value={OTHER_ACTIVITY_VALUE}>Autre (saisir un intitulé personnalisé)</option>
+                </optgroup>
+              </select>
+            </div>
 
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 font-medium focus:ring-2 focus:ring-blue-600 focus:bg-white focus:outline-none"
-            />
+            {selectedCatalogTitle === OTHER_ACTIVITY_VALUE && (
+              <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200">
+                <label className="block text-xs font-bold text-amber-900 mb-1">
+                  Précisez l’intitulé de l’activité <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="Saisissez l’intitulé précis de l’activité..."
+                  className="w-full px-3 py-2 bg-white border border-amber-300 rounded-lg text-slate-900 font-medium focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                />
+              </div>
+            )}
           </div>
 
           {/* Description */}
