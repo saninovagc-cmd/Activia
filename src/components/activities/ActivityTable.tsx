@@ -29,9 +29,10 @@ export const ActivityTable: React.FC<ActivityTableProps> = ({
   onSelect,
   onEdit,
 }) => {
-  const { deleteActivity, currentUser } = useApp();
+  const { deleteActivity, currentUser, allUsers } = useApp();
   const [sortField, setSortField] = useState<keyof Activity>('due_date');
   const [sortAsc, setSortAsc] = useState<boolean>(true);
+  const [groupBy, setGroupBy] = useState<'personnel' | 'service'>('personnel');
 
   const canDelete = currentUser.role === 'admin' || currentUser.role === 'chef_service';
 
@@ -52,46 +53,116 @@ export const ActivityTable: React.FC<ActivityTableProps> = ({
     return 0;
   });
 
-  // Regroupement par service (ordre officiel DLVS, puis autres services)
+  // Regroupement par Personnel (par défaut) ou par Service
   const SERVICE_ORDER = [
     'Direction (DLVS)',
+    'Service de la Vigilance des Produits de Santé (SVPS)',
     'Service des Vigilances et des Produits de Santé (SVPS)',
     'Service de la Surveillance du Marché (SSMUR)',
     'Service des Licences (SL)',
   ];
-  const groupsMap = new Map<string, Activity[]>();
-  sortedActivities.forEach(a => {
-    const key = a.department || 'Service non renseigné';
-    if (!groupsMap.has(key)) groupsMap.set(key, []);
-    groupsMap.get(key)!.push(a);
-  });
-  const groupedByService = Array.from(groupsMap.entries()).sort(([a], [b]) => {
-    const ia = SERVICE_ORDER.indexOf(a);
-    const ib = SERVICE_ORDER.indexOf(b);
-    return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
-  });
+
+  const getInitials = (name: string) => {
+    const cleaned = name.replace(/^(Dr\.|M\.|Mme\.?)\s*/i, '').trim();
+    const parts = cleaned.split(/\s+/);
+    return ((parts[0]?.[0] || '') + (parts[1]?.[0] || '')).toUpperCase() || 'AG';
+  };
+
+  interface ActivityGroup {
+    key: string;
+    title: string;
+    subtitle?: string;
+    items: Activity[];
+  }
+
+  const groupedActivities: ActivityGroup[] = (() => {
+    const map = new Map<string, ActivityGroup>();
+    sortedActivities.forEach(a => {
+      if (groupBy === 'personnel') {
+        const key = a.manager_name || 'Agent non assigné';
+        if (!map.has(key)) {
+          const userMatch = allUsers.find(u => u.id === a.manager_id || u.full_name === a.manager_name);
+          map.set(key, {
+            key,
+            title: key,
+            subtitle: userMatch?.department || a.department || '',
+            items: [],
+          });
+        }
+        map.get(key)!.items.push(a);
+      } else {
+        const key = a.department || 'Service non renseigné';
+        if (!map.has(key)) {
+          map.set(key, { key, title: key, items: [] });
+        }
+        map.get(key)!.items.push(a);
+      }
+    });
+
+    const groups = Array.from(map.values());
+    if (groupBy === 'personnel') {
+      return groups.sort((a, b) => {
+        const ua = allUsers.find(u => u.full_name === a.title);
+        const ub = allUsers.find(u => u.full_name === b.title);
+        const oa = ua?.order ?? 99;
+        const ob = ub?.order ?? 99;
+        if (oa !== ob) return oa - ob;
+        return a.title.localeCompare(b.title);
+      });
+    }
+    return groups.sort((a, b) => {
+      const ia = SERVICE_ORDER.indexOf(a.key);
+      const ib = SERVICE_ORDER.indexOf(b.key);
+      return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+    });
+  })();
+
+  const totalCols = groupBy === 'personnel' ? 7 : 8;
 
   return (
     <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden w-full max-w-full">
       {/* Table Header Summary */}
       <div className="px-4 py-3 border-b border-slate-200 bg-slate-50/80 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <span className="w-2 h-4 rounded-full bg-blue-600 shrink-0" />
           <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wide">
-            Plan Opérationnel des Activités par Service (DLVS)
+            {groupBy === 'personnel'
+              ? 'Plan Opérationnel des Activités par Personnel (DLVS)'
+              : 'Plan Opérationnel des Activités par Service (DLVS)'}
           </h3>
           <span className="text-[11px] font-semibold text-blue-700 bg-blue-100/80 px-2 py-0.5 rounded-full shrink-0">
-            {activities.length} activité(s)
+            {activities.length} activité(s) • {groupedActivities.length} {groupBy === 'personnel' ? 'agent(s)' : 'service(s)'}
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500 font-medium">
+          {/* Bascule rapide Par Personnel / Par Service */}
+          <div className="inline-flex bg-white p-0.5 rounded-lg border border-slate-200">
+            <button
+              type="button"
+              onClick={() => setGroupBy('personnel')}
+              className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                groupBy === 'personnel' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              Par Personnel
+            </button>
+            <button
+              type="button"
+              onClick={() => setGroupBy('service')}
+              className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                groupBy === 'service' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              Par Service
+            </button>
+          </div>
           <span className="flex items-center gap-1">
             <span className="w-2 h-2 rounded-full bg-blue-500" />
             {activities.filter(a => a.status === 'en_cours').length} en cours
           </span>
           <span className="flex items-center gap-1">
             <span className="w-2 h-2 rounded-full bg-rose-500" />
-            {activities.filter(a => a.status === 'en_retard' || (a.status !== 'termine' && new Date(a.due_date).getTime() < Date.now())).length} en retard
+            {activities.filter(a => evaluateActivityPerformance(a).isOverdue).length} en retard
           </span>
           <span className="flex items-center gap-1">
             <span className="w-2 h-2 rounded-full bg-emerald-500" />
@@ -109,22 +180,36 @@ export const ActivityTable: React.FC<ActivityTableProps> = ({
             Aucune activité ne correspond aux filtres appliqués.
           </div>
         ) : (
-          groupedByService.map(([service, items]) => {
-            const lateCount = items.filter(a => a.status === 'en_retard' || (a.status !== 'termine' && new Date(a.due_date).getTime() < Date.now())).length;
+          groupedActivities.map((group) => {
+            const lateCount = group.items.filter(a => evaluateActivityPerformance(a).isOverdue).length;
+            const doneCount = group.items.filter(a => a.status === 'termine').length;
             return (
-              <div key={service} className="p-3 bg-slate-50/50">
-                {/* Service Group Header */}
-                <div className="flex items-center justify-between py-2 px-3 mb-2 rounded-lg bg-slate-900 text-white text-xs font-bold">
-                  <span className="truncate">{service}</span>
+              <div key={group.key} className="p-3 bg-slate-50/50">
+                {/* Group Header (Nom du personnel affiché une seule fois) */}
+                <div className="flex items-center justify-between gap-2 py-2.5 px-3 mb-2 rounded-lg bg-slate-900 text-white text-xs font-bold">
+                  <div className="flex items-center gap-2 min-w-0">
+                    {groupBy === 'personnel' && (
+                      <span className="w-6 h-6 rounded-full bg-emerald-500 text-white text-[10px] font-black flex items-center justify-center shrink-0">
+                        {getInitials(group.title)}
+                      </span>
+                    )}
+                    <div className="min-w-0">
+                      <span className="truncate block">{group.title}</span>
+                      {group.subtitle && (
+                        <span className="text-[10px] font-normal text-slate-300 truncate block">{group.subtitle}</span>
+                      )}
+                    </div>
+                  </div>
                   <span className="text-[10px] font-semibold bg-white/20 px-2 py-0.5 rounded-full shrink-0">
-                    {items.length} {lateCount > 0 ? `• ${lateCount} retard` : ''}
+                    {group.items.length} act. {doneCount > 0 ? `• ${doneCount} ✓` : ''} {lateCount > 0 ? `• ${lateCount} retard` : ''}
                   </span>
                 </div>
 
                 {/* Cards for items */}
                 <div className="space-y-2.5">
-                  {items.map((act) => {
-                    const isOverdue = act.status === 'en_retard' || (act.status !== 'termine' && new Date(act.due_date).getTime() < Date.now());
+                  {group.items.map((act) => {
+                    const perf = evaluateActivityPerformance(act);
+                    const isOverdue = perf.isOverdue;
                     return (
                       <div
                         key={act.id}
@@ -157,17 +242,21 @@ export const ActivityTable: React.FC<ActivityTableProps> = ({
                           </div>
                         </div>
 
-                        {/* Info details: Responsable, Échéance, Avancement */}
+                        {/* Info details */}
                         <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100 text-[11px]">
                           <div>
-                            <span className="text-slate-400 block text-[10px] uppercase font-bold">Responsable</span>
-                            <span className="font-semibold text-slate-800 truncate block">{act.manager_name}</span>
+                            <span className="text-slate-400 block text-[10px] uppercase font-bold">
+                              {groupBy === 'personnel' ? 'Service' : 'Responsable'}
+                            </span>
+                            <span className="font-semibold text-slate-800 truncate block">
+                              {groupBy === 'personnel' ? act.department : act.manager_name}
+                            </span>
                           </div>
                           <div>
-                            <span className="text-slate-400 block text-[10px] uppercase font-bold">Échéance</span>
+                            <span className="text-slate-400 block text-[10px] uppercase font-bold">Échéance &amp; Délai</span>
                             <span className={`font-semibold flex items-center gap-1 ${isOverdue ? 'text-rose-600 font-bold' : 'text-slate-700'}`}>
                               <Calendar className="w-3 h-3 text-slate-400" />
-                              {act.due_date}
+                              {act.due_date} ({perf.plannedDays}j)
                             </span>
                           </div>
                         </div>
@@ -246,17 +335,17 @@ export const ActivityTable: React.FC<ActivityTableProps> = ({
               </th>
               <th 
                 onClick={() => handleSort('title')}
-                className="py-3 px-2.5 font-bold cursor-pointer hover:text-slate-900 transition-colors w-[29%]"
+                className={`py-3 px-2.5 font-bold cursor-pointer hover:text-slate-900 transition-colors ${groupBy === 'personnel' ? 'w-[38%]' : 'w-[29%]'}`}
               >
                 <div className="flex items-center gap-1">
                   Titre & Périmètre
                   <ArrowUpDown className="w-3 h-3" />
                 </div>
               </th>
-              <th className="py-3 px-1.5 font-bold w-[7%] text-center">Priorité</th>
+              <th className="py-3 px-1.5 font-bold w-[8%] text-center">Priorité</th>
               <th 
                 onClick={() => handleSort('status')}
-                className="py-3 px-1.5 font-bold cursor-pointer hover:text-slate-900 transition-colors w-[9%] text-center"
+                className="py-3 px-1.5 font-bold cursor-pointer hover:text-slate-900 transition-colors w-[10%] text-center"
               >
                 <div className="flex items-center justify-center gap-1">
                   Statut
@@ -264,13 +353,15 @@ export const ActivityTable: React.FC<ActivityTableProps> = ({
                 </div>
               </th>
               <th className="py-3 px-1.5 font-bold text-center w-[9%]">Avancement</th>
-              <th className="py-3 px-2 font-bold w-[15%]">Responsable</th>
+              {groupBy === 'service' && (
+                <th className="py-3 px-2 font-bold w-[15%]">Responsable</th>
+              )}
               <th 
                 onClick={() => handleSort('due_date')}
-                className="py-3 px-2 font-bold cursor-pointer hover:text-slate-900 transition-colors w-[11%]"
+                className={`py-3 px-2 font-bold cursor-pointer hover:text-slate-900 transition-colors ${groupBy === 'personnel' ? 'w-[15%]' : 'w-[11%]'}`}
               >
                 <div className="flex items-center gap-1">
-                  Échéance
+                  Échéance &amp; Délai
                   <ArrowUpDown className="w-3 h-3" />
                 </div>
               </th>
@@ -281,24 +372,39 @@ export const ActivityTable: React.FC<ActivityTableProps> = ({
           <tbody>
             {sortedActivities.length === 0 ? (
               <tr>
-                <td colSpan={8} className="py-12 text-center text-slate-400 text-sm">
+                <td colSpan={totalCols} className="py-12 text-center text-slate-400 text-sm">
                   Aucune activité ne correspond aux filtres appliqués.
                 </td>
               </tr>
             ) : (
-              groupedByService.map(([service, items]) => {
-                const lateCount = items.filter(a => a.status === 'en_retard' || (a.status !== 'termine' && new Date(a.due_date).getTime() < Date.now())).length;
+              groupedActivities.map((group) => {
+                const lateCount = group.items.filter(a => evaluateActivityPerformance(a).isOverdue).length;
+                const doneCount = group.items.filter(a => a.status === 'termine').length;
                 return (
-                  <React.Fragment key={service}>
+                  <React.Fragment key={group.key}>
                     <tr className="table-group-row">
-                      <td colSpan={8} className="py-2 px-3">
-                        <div className="flex items-center justify-between">
-                          <span className="flex items-center gap-2">
-                            <span className="w-1.5 h-4 rounded-full bg-blue-400" />
-                            {service}
-                          </span>
-                          <span className="flex items-center gap-2 text-[10px] font-semibold">
-                            <span className="px-2 py-0.5 rounded-full bg-white/15">{items.length} activité(s)</span>
+                      <td colSpan={totalCols} className="py-2.5 px-3">
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            {groupBy === 'personnel' ? (
+                              <span className="w-6 h-6 rounded-full bg-emerald-500 text-white text-[10px] font-black flex items-center justify-center shrink-0">
+                                {getInitials(group.title)}
+                              </span>
+                            ) : (
+                              <span className="w-1.5 h-4 rounded-full bg-blue-400 shrink-0" />
+                            )}
+                            <span className="font-extrabold text-white truncate">{group.title}</span>
+                            {group.subtitle && (
+                              <span className="text-[11px] font-normal text-slate-300 truncate hidden xl:inline">
+                                — {group.subtitle}
+                              </span>
+                            )}
+                          </div>
+                          <span className="flex items-center gap-2 text-[10px] font-semibold shrink-0">
+                            <span className="px-2 py-0.5 rounded-full bg-white/15">{group.items.length} activité(s)</span>
+                            {doneCount > 0 && (
+                              <span className="px-2 py-0.5 rounded-full bg-emerald-500/90 text-white">{doneCount} réalisée(s)</span>
+                            )}
                             {lateCount > 0 && (
                               <span className="px-2 py-0.5 rounded-full bg-rose-500 text-white">{lateCount} en retard</span>
                             )}
@@ -306,7 +412,7 @@ export const ActivityTable: React.FC<ActivityTableProps> = ({
                         </div>
                       </td>
                     </tr>
-                    {items.map((act) => {
+                    {group.items.map((act) => {
                       const perf = evaluateActivityPerformance(act);
                       const isOverdue = perf.isOverdue;
                       return (
@@ -364,15 +470,17 @@ export const ActivityTable: React.FC<ActivityTableProps> = ({
                             </div>
                           </td>
 
-                          {/* Responsable */}
-                          <td className="py-3 px-2 align-top">
-                            <div className="flex items-start gap-1.5">
-                              <div className="w-5 h-5 rounded-full bg-slate-200 text-slate-700 flex items-center justify-center font-bold text-[10px] shrink-0 mt-0.5">
-                                {act.manager_name.charAt(0)}
+                          {/* Responsable (affiché uniquement en regroupement par Service) */}
+                          {groupBy === 'service' && (
+                            <td className="py-3 px-2 align-top">
+                              <div className="flex items-start gap-1.5">
+                                <div className="w-5 h-5 rounded-full bg-slate-200 text-slate-700 flex items-center justify-center font-bold text-[10px] shrink-0 mt-0.5">
+                                  {act.manager_name.charAt(0)}
+                                </div>
+                                <span className="font-medium text-slate-800 text-xs leading-snug break-words whitespace-normal">{act.manager_name}</span>
                               </div>
-                              <span className="font-medium text-slate-800 text-xs leading-snug break-words whitespace-normal">{act.manager_name}</span>
-                            </div>
-                          </td>
+                            </td>
+                          )}
 
                           {/* Échéance & Performance */}
                           <td className="py-3 px-2 align-top">
