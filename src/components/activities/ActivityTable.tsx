@@ -3,13 +3,18 @@
 import React, { useState } from 'react';
 import { Activity } from '@/types';
 import { Badge } from '@/components/ui/Badge';
+import { evaluateActivityPerformance } from '@/lib/activityPerformanceUtils';
 import { 
   Eye, 
   Edit3, 
   Trash2, 
   Calendar, 
   ArrowUpDown, 
-  Folder 
+  Folder,
+  Paperclip,
+  AlertTriangle,
+  Clock,
+  CheckCircle2
 } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 
@@ -302,7 +307,8 @@ export const ActivityTable: React.FC<ActivityTableProps> = ({
                       </td>
                     </tr>
                     {items.map((act) => {
-                      const isOverdue = act.status === 'en_retard' || (act.status !== 'termine' && new Date(act.due_date).getTime() < Date.now());
+                      const perf = evaluateActivityPerformance(act);
+                      const isOverdue = perf.isOverdue;
                       return (
                         <tr
                           key={act.id}
@@ -368,11 +374,38 @@ export const ActivityTable: React.FC<ActivityTableProps> = ({
                             </div>
                           </td>
 
-                          {/* Échéance */}
+                          {/* Échéance & Performance */}
                           <td className="py-3 px-2 align-top">
                             <div className={`flex items-center gap-1 font-semibold text-xs whitespace-nowrap ${isOverdue ? 'text-rose-600 font-bold' : 'text-slate-700'}`}>
                               <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                               <span>{act.due_date}</span>
+                              {perf.plannedDays > 0 && (
+                                <span className="text-[10px] font-bold text-slate-400">({perf.plannedDays}j)</span>
+                              )}
+                            </div>
+                            <div className="mt-1 flex flex-wrap items-center gap-1">
+                              <span
+                                className={`inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                                  perf.tone === 'rose'
+                                    ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                                    : perf.tone === 'amber'
+                                    ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                                    : perf.tone === 'emerald'
+                                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                    : 'bg-slate-100 text-slate-600'
+                                }`}
+                              >
+                                {perf.tone === 'rose' && <AlertTriangle className="w-2.5 h-2.5" />}
+                                {perf.tone === 'amber' && <Clock className="w-2.5 h-2.5" />}
+                                {perf.tone === 'emerald' && <CheckCircle2 className="w-2.5 h-2.5" />}
+                                {perf.label}
+                              </span>
+                              {perf.proofCount > 0 && (
+                                <span className="inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">
+                                  <Paperclip className="w-2.5 h-2.5" />
+                                  {perf.proofCount}
+                                </span>
+                              )}
                             </div>
                           </td>
 

@@ -4,6 +4,7 @@ import { Activity, ActivityStatus, PriorityLevel, Task } from '@/types';
 import { useApp } from '@/context/AppContext';
 import { Badge } from '@/components/ui/Badge';
 import { downloadSampleDocument } from '@/lib/downloadUtils';
+import { evaluateActivityPerformance, getTodayIsoDate, diffDaysIso } from '@/lib/activityPerformanceUtils';
 import { 
   X, 
   Calendar, 
@@ -11,6 +12,7 @@ import {
   Folder, 
   FileText, 
   CheckCircle, 
+  CheckCircle2,
   Clock, 
   MessageSquare, 
   History, 
@@ -20,7 +22,8 @@ import {
   Building,
   AlertTriangle,
   Download,
-  ExternalLink
+  ExternalLink,
+  ShieldCheck
 } from 'lucide-react';
 
 import { MultiDeliverableUploadZone, PendingDeliverable } from '@/components/common/MultiDeliverableUploadZone';
@@ -39,11 +42,13 @@ export const ActivityDetailModal: React.FC<ActivityDetailModalProps> = ({
   const router = useRouter();
   const { 
     currentUser, 
+    updateActivity,
     updateActivityStatus, 
     addTask, 
     updateTaskStatus, 
     addCommentToActivity,
     addDocumentToActivity,
+    showToast,
     auditLogs 
   } = useApp();
 
@@ -57,7 +62,55 @@ export const ActivityDetailModal: React.FC<ActivityDetailModalProps> = ({
   const [showUploadDoc, setShowUploadDoc] = useState(false);
   const [pendingDocs, setPendingDocs] = useState<PendingDeliverable[]>([]);
 
+  // Déclaration de réalisation & Preuves
+  const [showCompletePanel, setShowCompletePanel] = useState(false);
+  const [completionDate, setCompletionDate] = useState(getTodayIsoDate());
+  const [completionNote, setCompletionNote] = useState('');
+  const [completionProofs, setCompletionProofs] = useState<PendingDeliverable[]>([]);
+
   if (!activity) return null;
+
+  const perf = evaluateActivityPerformance(activity);
+
+  const handleConfirmCompletion = (e: React.FormEvent) => {
+    e.preventDefault();
+    const effectiveDate = completionDate || getTodayIsoDate();
+
+    // 1. Marquer l'activité comme réalisée avec la date effective
+    updateActivity(activity.id, {
+      status: 'termine',
+      progress_percentage: 100,
+      completed_at: effectiveDate,
+    });
+
+    // 2. Joindre toutes les preuves de réalisation sélectionnées
+    completionProofs.forEach(p => {
+      addDocumentToActivity(activity.id, {
+        name: p.name,
+        size_kb: p.compressedSizeKb,
+        file_type: p.fileType,
+        original_size_kb: p.originalSizeKb,
+        data_url: p.dataUrl,
+      });
+    });
+
+    // 3. Tracer un compte-rendu de réalisation dans les commentaires
+    const deltaDays = diffDaysIso(activity.due_date, effectiveDate);
+    const delayLabel = deltaDays <= 0 ? 'dans les délais' : `hors délai (+${deltaDays}j)`;
+    const proofSummary = completionProofs.length > 0
+      ? `${completionProofs.length} preuve(s) jointe(s) : ${completionProofs.map(p => p.name).join(', ')}`
+      : 'aucune nouvelle preuve jointe';
+    const fullNote = `✅ Activité déclarée réalisée le ${effectiveDate} (${delayLabel}) — ${proofSummary}.${completionNote.trim() ? `\nNote : ${completionNote.trim()}` : ''}`;
+    addCommentToActivity(activity.id, fullNote);
+
+    showToast(
+      `Activité ${activity.code} déclarée réalisée (${delayLabel}) avec ${completionProofs.length} preuve(s) !`,
+      'success'
+    );
+    setCompletionProofs([]);
+    setCompletionNote('');
+    setShowCompletePanel(false);
+  };
 
   // Filter audit logs specifically for this activity
   const activityLogs = auditLogs.filter(
@@ -112,21 +165,176 @@ export const ActivityDetailModal: React.FC<ActivityDetailModalProps> = ({
             </div>
             <h2 className="text-lg font-bold text-slate-900 mt-2">{activity.title}</h2>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
+            {activity.status !== 'termine' && (
+              <button
+                onClick={() => {
+                  setCompletionDate(getTodayIsoDate());
+                  setShowCompletePanel(!showCompletePanel);
+                }}
+                className="px-3 py-1.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors flex items-center gap-1.5 shadow-xs cursor-pointer"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                Déclarer réalisée &amp; Preuves
+              </button>
+            )}
             <button
               onClick={() => onEdit(activity)}
-              className="px-3 py-1.5 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition-colors"
+              className="px-3 py-1.5 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition-colors cursor-pointer"
             >
               Modifier
             </button>
             <button
               onClick={onClose}
-              className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-200 rounded-lg transition-colors"
+              className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
           </div>
         </div>
+
+        {/* Bandeau Performance & Délai + Formulaire de déclaration de réalisation */}
+        <div
+          className={`px-6 py-2.5 border-b flex flex-wrap items-center justify-between gap-2 text-xs ${
+            perf.tone === 'rose'
+              ? 'bg-rose-50 border-rose-200 text-rose-800'
+              : perf.tone === 'amber'
+              ? 'bg-amber-50 border-amber-200 text-amber-900'
+              : perf.tone === 'emerald'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+              : 'bg-blue-50/70 border-blue-200 text-blue-900'
+          }`}
+        >
+          <div className="flex flex-wrap items-center gap-2.5 font-semibold">
+            {perf.tone === 'rose' ? (
+              <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+            ) : perf.tone === 'emerald' ? (
+              <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+            ) : (
+              <Clock className="w-4 h-4 text-blue-600 shrink-0" />
+            )}
+            <span>{perf.label}</span>
+            <span className="text-[11px] opacity-80">
+              • Délai alloué : <strong>{perf.plannedDays} jour{perf.plannedDays > 1 ? 's' : ''}</strong> (du {activity.start_date} au {activity.due_date})
+            </span>
+            {activity.completed_at && (
+              <span className="text-[11px] opacity-85">
+                • Réalisée le <strong>{activity.completed_at.substring(0, 10)}</strong>
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            <span
+              className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                perf.proofCount > 0
+                  ? 'bg-white text-emerald-700 border-emerald-300'
+                  : 'bg-white/80 text-slate-600 border-slate-300'
+              }`}
+            >
+              📎 {perf.proofCount} preuve{perf.proofCount > 1 ? 's' : ''} de réalisation
+            </span>
+            {activity.status === 'termine' && (
+              <button
+                onClick={() => {
+                  setActiveTab('documents');
+                  setShowUploadDoc(true);
+                }}
+                className="px-2 py-0.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold cursor-pointer"
+              >
+                + Ajouter preuve
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Panneau dépliable : Déclarer réalisée & Joindre les preuves */}
+        {showCompletePanel && (
+          <form
+            onSubmit={handleConfirmCompletion}
+            className="px-6 py-4 bg-emerald-50/70 border-b border-emerald-200 space-y-3 text-xs"
+          >
+            <div className="flex items-center justify-between">
+              <h4 className="font-extrabold text-emerald-900 flex items-center gap-1.5">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                Déclarer l’activité comme réalisée &amp; Joindre les preuves d’exécution
+              </h4>
+              <button
+                type="button"
+                onClick={() => setShowCompletePanel(false)}
+                className="text-slate-500 hover:text-slate-800 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  Date effective de réalisation <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={completionDate}
+                  onChange={e => setCompletionDate(e.target.value)}
+                  className="w-full px-3 py-2 bg-white border border-emerald-300 rounded-lg font-semibold text-slate-900"
+                />
+                {completionDate && (
+                  <p className="mt-1 text-[10px] font-bold">
+                    {diffDaysIso(activity.due_date, completionDate) <= 0 ? (
+                      <span className="text-emerald-700">✓ Réalisée dans le délai imparti (échéance : {activity.due_date})</span>
+                    ) : (
+                      <span className="text-amber-700">
+                        ⚠ Réalisée avec {diffDaysIso(activity.due_date, completionDate)} jour(s) de dépassement
+                      </span>
+                    )}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  Compte-rendu / Résultat obtenu
+                </label>
+                <input
+                  type="text"
+                  value={completionNote}
+                  onChange={e => setCompletionNote(e.target.value)}
+                  placeholder="Ex: PV signé, rapport transmis, réunion tenue..."
+                  className="w-full px-3 py-2 bg-white border border-emerald-300 rounded-lg text-slate-900"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                Preuves de réalisation (PV, rapports, photos, captures, bordereaux…)
+              </label>
+              <MultiDeliverableUploadZone
+                items={completionProofs}
+                onChange={setCompletionProofs}
+                helperText="PV signés, rapports de mission, photos, bordereaux… Cliquez sur « + » pour ajouter plusieurs preuves."
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowCompletePanel(false)}
+                className="px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 font-semibold cursor-pointer"
+              >
+                Annuler
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex items-center gap-1.5 shadow-xs cursor-pointer"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                Confirmer la réalisation ({completionProofs.length} preuve{completionProofs.length > 1 ? 's' : ''})
+              </button>
+            </div>
+          </form>
+        )}
 
         {/* Status quick switcher bar */}
         <div className="px-6 py-2.5 bg-slate-100/70 border-b border-slate-200 flex flex-wrap items-center justify-between text-xs gap-3">

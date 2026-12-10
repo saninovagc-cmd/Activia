@@ -3,7 +3,8 @@
 import React, { useState, useEffect } from 'react';
 import { Activity, ActivityStatus, ActivityType, PriorityLevel } from '@/types';
 import { useApp } from '@/context/AppContext';
-import { X, Save } from 'lucide-react';
+import { addDaysToIsoDate, diffDaysIso } from '@/lib/activityPerformanceUtils';
+import { X, Save, Calendar, Clock } from 'lucide-react';
 
 interface ActivityModalProps {
   isOpen: boolean;
@@ -28,6 +29,8 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
   const [managerId, setManagerId] = useState('');
   const [startDate, setStartDate] = useState('');
   const [dueDate, setDueDate] = useState('');
+  const [delayMode, setDelayMode] = useState<'date' | 'days'>('days');
+  const [durationDays, setDurationDays] = useState<number>(7);
   const [associatedFolder, setAssociatedFolder] = useState('');
 
   const departments = [
@@ -62,8 +65,11 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
       setManagerId(activityToEdit.manager_id);
       setStartDate(activityToEdit.start_date);
       setDueDate(activityToEdit.due_date);
+      setDurationDays(Math.max(1, diffDaysIso(activityToEdit.start_date, activityToEdit.due_date)));
+      setDelayMode('date');
       setAssociatedFolder(activityToEdit.associated_folder || '');
     } else {
+      const today = new Date().toISOString().split('T')[0];
       setTitle('');
       setDescription('');
       setActivityType('Réglementaire');
@@ -72,8 +78,10 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
       setProgress(0);
       setDepartment(currentUser.department || 'Direction (DLVS)');
       setManagerId(currentUser.id);
-      setStartDate(new Date().toISOString().split('T')[0]);
-      setDueDate(new Date(Date.now() + 14 * 86400000).toISOString().split('T')[0]);
+      setStartDate(today);
+      setDurationDays(7);
+      setDueDate(addDaysToIsoDate(today, 7));
+      setDelayMode('days');
       setAssociatedFolder('');
     }
   }, [activityToEdit, currentUser, isOpen]);
@@ -278,45 +286,140 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
             </div>
           </div>
 
-          {/* Dates & Dossier associé */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Date de début
-              </label>
-              <input
-                type="date"
-                required
-                value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900"
-              />
+          {/* Délai d'exécution : Date limite OU Nombre de jours */}
+          <div className="p-4 rounded-xl bg-blue-50/60 border border-blue-200/80 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5 text-blue-600" />
+                Délai d’exécution de l’activité <span className="text-rose-500">*</span>
+              </span>
+              <div className="inline-flex bg-white rounded-lg p-0.5 border border-blue-200">
+                <button
+                  type="button"
+                  onClick={() => setDelayMode('days')}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                    delayMode === 'days' ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  Nombre de jours
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDelayMode('date')}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                    delayMode === 'date' ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  Date de réalisation
+                </button>
+              </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Date limite (Échéance) <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="date"
-                required
-                value={dueDate}
-                onChange={(e) => setDueDate(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 font-semibold"
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  Date de début
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={startDate}
+                  onChange={(e) => {
+                    const nextStart = e.target.value;
+                    setStartDate(nextStart);
+                    if (delayMode === 'days') {
+                      setDueDate(addDaysToIsoDate(nextStart, durationDays));
+                    } else if (dueDate) {
+                      setDurationDays(Math.max(0, diffDaysIso(nextStart, dueDate)));
+                    }
+                  }}
+                  className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-900"
+                />
+              </div>
+
+              {delayMode === 'days' ? (
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    Durée allouée (en jours) <span className="text-rose-500">*</span>
+                  </label>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="number"
+                      min={0}
+                      max={365}
+                      required
+                      value={durationDays}
+                      onChange={(e) => {
+                        const d = Math.max(0, parseInt(e.target.value || '0', 10) || 0);
+                        setDurationDays(d);
+                        setDueDate(addDaysToIsoDate(startDate, d));
+                      }}
+                      className="w-full px-3 py-2 bg-white border border-blue-300 rounded-lg text-slate-900 font-bold focus:ring-2 focus:ring-blue-600 focus:outline-none"
+                    />
+                    <span className="text-[11px] font-bold text-slate-500 shrink-0">jour(s)</span>
+                  </div>
+                </div>
+              ) : (
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    Date limite de réalisation <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={dueDate}
+                    onChange={(e) => {
+                      const nextDue = e.target.value;
+                      setDueDate(nextDue);
+                      setDurationDays(Math.max(0, diffDaysIso(startDate, nextDue)));
+                    }}
+                    className="w-full px-3 py-2 bg-white border border-blue-300 rounded-lg text-slate-900 font-bold focus:ring-2 focus:ring-blue-600 focus:outline-none"
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  Dossier associé (Réf.)
+                </label>
+                <input
+                  type="text"
+                  value={associatedFolder}
+                  onChange={(e) => setAssociatedFolder(e.target.value)}
+                  className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-900"
+                />
+              </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Dossier associé (Réf.)
-              </label>
-              <input
-                type="text"
-
-                value={associatedFolder}
-                onChange={(e) => setAssociatedFolder(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900"
-              />
+            {/* Raccourcis de durée + Résumé calculé */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-blue-200/70">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[10px] font-bold text-slate-500">Raccourcis :</span>
+                {[1, 3, 5, 7, 15, 30].map(preset => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => {
+                      setDelayMode('days');
+                      setDurationDays(preset);
+                      setDueDate(addDaysToIsoDate(startDate, preset));
+                    }}
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold border transition-colors cursor-pointer ${
+                      durationDays === preset
+                        ? 'bg-blue-600 text-white border-blue-600'
+                        : 'bg-white text-slate-600 border-slate-200 hover:border-blue-400'
+                    }`}
+                  >
+                    {preset}j
+                  </button>
+                ))}
+              </div>
+              <div className="text-[11px] font-bold text-blue-800 flex items-center gap-1.5">
+                <Calendar className="w-3.5 h-3.5 text-blue-600" />
+                <span>
+                  Échéance fixée au <strong>{dueDate || '—'}</strong> ({durationDays} jour{durationDays > 1 ? 's' : ''})
+                </span>
+              </div>
             </div>
           </div>
 

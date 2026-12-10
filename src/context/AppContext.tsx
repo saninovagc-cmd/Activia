@@ -1,6 +1,7 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { evaluateActivityPerformance } from '@/lib/activityPerformanceUtils';
 import { 
   UserProfile, 
   Activity, 
@@ -677,6 +678,48 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }, 10000);
     return () => clearInterval(interval);
   }, [isAuthenticated]);
+
+  // Alertes automatiques de délais d'exécution (retards & échéances <= 2 jours)
+  useEffect(() => {
+    if (!isAuthenticated || activities.length === 0) return;
+    const todayKey = new Date().toISOString().split('T')[0];
+    const generated: NotificationItem[] = [];
+    const existingIds = new Set(notifications.map(n => n.id));
+
+    activities.forEach(act => {
+      const perf = evaluateActivityPerformance(act);
+      if (!perf.isOverdue && !(perf.isDueSoon && perf.daysRemaining <= 2)) return;
+      const isConcerned =
+        currentUser.role === 'admin' ||
+        currentUser.role === 'chef_service' ||
+        act.manager_id === currentUser.id;
+      if (!isConcerned) return;
+
+      const notifId = `deadline-${act.id}-${todayKey}`;
+      if (existingIds.has(notifId)) return;
+
+      generated.push({
+        id: notifId,
+        user_id: currentUser.id,
+        title: perf.isOverdue
+          ? `⚠️ Activité en retard : ${act.code}`
+          : `⏳ Échéance imminente : ${act.code}`,
+        message: `${act.title} (${act.manager_name}) — ${perf.label}. Pensez à déclarer la réalisation et joindre les preuves.`,
+        type: 'deadline',
+        link: '/activities',
+        is_read: false,
+        created_at: new Date().toISOString().replace('T', ' ').substring(0, 16),
+      });
+    });
+
+    if (generated.length > 0) {
+      setNotifications(prev => {
+        const prevIds = new Set(prev.map(n => n.id));
+        const uniqueNew = generated.filter(g => !prevIds.has(g.id));
+        return uniqueNew.length > 0 ? [...uniqueNew, ...prev].slice(0, 80) : prev;
+      });
+    }
+  }, [isAuthenticated, activities, currentUser.id, currentUser.role]);
 
   const allTasks: Task[] = activities.flatMap(act => act.tasks || []);
 

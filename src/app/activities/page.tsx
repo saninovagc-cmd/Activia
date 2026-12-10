@@ -18,8 +18,14 @@ import {
   Search, 
   Filter, 
   RefreshCw,
-  X
+  X,
+  AlertTriangle,
+  Clock,
+  CheckCircle2,
+  Paperclip,
+  BellRing
 } from 'lucide-react';
+import { evaluateActivityPerformance } from '@/lib/activityPerformanceUtils';
 import { ExportButton } from '@/components/common/ExportButton';
 import { ExportConfig } from '@/lib/exportUtils';
 import { DatePeriodFilter } from '@/components/common/DatePeriodFilter';
@@ -29,7 +35,7 @@ function ActivitiesContent() {
   const searchParams = useSearchParams();
   const initialSearch = searchParams.get('search') || '';
 
-  const { activities, allUsers } = useApp();
+  const { activities, allUsers, sendChatMessage, showToast } = useApp();
 
   const [viewMode, setViewMode] = useState<'table' | 'kanban' | 'calendar'>('table');
   const [search, setSearch] = useState(initialSearch);
@@ -80,7 +86,13 @@ function ActivitiesContent() {
   // Filtering
   const filteredActivities = useMemo(() => {
     return activities.filter((act) => {
-      if (selectedStatus !== 'all' && act.status !== selectedStatus) return false;
+      if (selectedStatus !== 'all') {
+        if (selectedStatus === 'en_retard') {
+          if (!evaluateActivityPerformance(act).isOverdue) return false;
+        } else if (act.status !== selectedStatus) {
+          return false;
+        }
+      }
       if (selectedPriority !== 'all' && act.priority !== selectedPriority) return false;
       if (selectedType !== 'all' && act.activity_type !== selectedType) return false;
       if (selectedDept !== 'all') {
@@ -152,6 +164,35 @@ function ActivitiesContent() {
     ]
   });
 
+  // Indicateurs de performance & détection automatique des retards
+  const perfStats = useMemo(() => {
+    const evaluated = activities.map(a => ({ act: a, perf: evaluateActivityPerformance(a) }));
+    const overdueList = evaluated.filter(e => e.perf.isOverdue);
+    const dueSoonList = evaluated.filter(e => e.perf.isDueSoon);
+    const completedList = evaluated.filter(e => e.perf.isCompleted);
+    const onTimeCompleted = completedList.filter(e => e.perf.completedOnTime === true).length;
+    const withProofs = completedList.filter(e => e.perf.proofCount > 0).length;
+    const onTimeRate = completedList.length > 0 ? Math.round((onTimeCompleted / completedList.length) * 100) : 100;
+    return {
+      overdueList,
+      dueSoonList,
+      completedCount: completedList.length,
+      onTimeCompleted,
+      withProofs,
+      onTimeRate,
+    };
+  }, [activities]);
+
+  const handleAlertOverdueViaChat = () => {
+    if (perfStats.overdueList.length === 0) return;
+    const lines = perfStats.overdueList.slice(0, 6).map(
+      ({ act, perf }) => `• ${act.code} (${act.manager_name}) : ${act.title} — ${perf.label}`
+    );
+    const msg = `⚠️ ALERTE DÉLAIS ACTIVIA — ${perfStats.overdueList.length} activité(s) en retard détectée(s) :\n${lines.join('\n')}\nMerci de mettre à jour l'avancement ou de déclarer la réalisation avec preuves.`;
+    sendChatMessage('ALL', msg, '/activities');
+    showToast(`Alerte envoyée à tous les agents pour ${perfStats.overdueList.length} activité(s) en retard !`, 'success');
+  };
+
   return (
     <AppLayout>
       <div className="space-y-5">
@@ -212,6 +253,92 @@ function ActivitiesContent() {
             </button>
           </div>
         </div>
+
+        {/* Bandeau Suivi de Performance & Alertes Automatiques de Délais */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <button
+            type="button"
+            onClick={() => setSelectedStatus(selectedStatus === 'en_retard' ? 'all' : 'en_retard')}
+            className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer flex items-center justify-between gap-2 ${
+              perfStats.overdueList.length > 0
+                ? 'bg-rose-50/90 border-rose-200 hover:border-rose-400'
+                : 'bg-white border-slate-200 hover:border-slate-300'
+            }`}
+          >
+            <div>
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-rose-700 block">
+                En retard (Auto)
+              </span>
+              <span className="text-xl font-black text-rose-700">{perfStats.overdueList.length}</span>
+              <span className="text-[11px] text-rose-600/90 block">Cliquer pour filtrer</span>
+            </div>
+            <div className="w-9 h-9 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+              <AlertTriangle className="w-5 h-5" />
+            </div>
+          </button>
+
+          <div className="p-3.5 rounded-xl border bg-amber-50/70 border-amber-200 flex items-center justify-between gap-2">
+            <div>
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-800 block">
+                Échéance ≤ 3 jours
+              </span>
+              <span className="text-xl font-black text-amber-800">{perfStats.dueSoonList.length}</span>
+              <span className="text-[11px] text-amber-700/90 block">À finaliser rapidement</span>
+            </div>
+            <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+              <Clock className="w-5 h-5" />
+            </div>
+          </div>
+
+          <div className="p-3.5 rounded-xl border bg-emerald-50/70 border-emerald-200 flex items-center justify-between gap-2">
+            <div>
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800 block">
+                Respect des délais
+              </span>
+              <span className="text-xl font-black text-emerald-800">{perfStats.onTimeRate}%</span>
+              <span className="text-[11px] text-emerald-700/90 block">
+                {perfStats.onTimeCompleted}/{perfStats.completedCount} réalisée(s) à temps
+              </span>
+            </div>
+            <div className="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+              <CheckCircle2 className="w-5 h-5" />
+            </div>
+          </div>
+
+          <div className="p-3.5 rounded-xl border bg-blue-50/70 border-blue-200 flex items-center justify-between gap-2">
+            <div>
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-blue-800 block">
+                Preuves de réalisation
+              </span>
+              <span className="text-xl font-black text-blue-800">
+                {perfStats.withProofs}/{perfStats.completedCount}
+              </span>
+              <span className="text-[11px] text-blue-700/90 block">Activités justifiées</span>
+            </div>
+            <div className="w-9 h-9 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center shrink-0">
+              <Paperclip className="w-5 h-5" />
+            </div>
+          </div>
+        </div>
+
+        {/* Alerte rouge actionnable si des activités sont en retard */}
+        {perfStats.overdueList.length > 0 && (
+          <div className="px-4 py-3 rounded-xl bg-rose-600 text-white flex flex-wrap items-center justify-between gap-3 shadow-sm">
+            <div className="flex items-center gap-2.5 text-xs">
+              <BellRing className="w-4 h-4 shrink-0 animate-pulse" />
+              <span>
+                <strong>Alerte Performance :</strong> {perfStats.overdueList.length} activité(s) ont dépassé leur délai d’exécution sans être déclarées réalisées.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={handleAlertOverdueViaChat}
+              className="px-3 py-1.5 rounded-lg bg-white text-rose-700 hover:bg-rose-50 text-xs font-extrabold transition-colors cursor-pointer shrink-0"
+            >
+              Alerter l’équipe via Messagerie
+            </button>
+          </div>
+        )}
 
         {/* Filter Bar (Section 9) */}
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs space-y-3">
