@@ -3,7 +3,8 @@
 import React, { useState } from 'react';
 import { useApp } from '@/context/AppContext';
 import { MailType, PriorityLevel } from '@/types';
-import { X, Save, Mail, Send, Paperclip } from 'lucide-react';
+import { addDaysToIsoDate, diffDaysIso } from '@/lib/activityPerformanceUtils';
+import { X, Save, Mail, Send, Paperclip, Clock, Calendar } from 'lucide-react';
 import { FileUploadZone } from '@/components/common/FileUploadZone';
 import { CompressedFileResult } from '@/lib/fileCompressor';
 
@@ -33,6 +34,8 @@ export const MailModal: React.FC<MailModalProps> = ({
   const [managerId, setManagerId] = useState('');
   const [receiptDate, setReceiptDate] = useState(new Date().toISOString().split('T')[0]);
   const [dueDate, setDueDate] = useState(new Date(Date.now() + 10 * 86400000).toISOString().split('T')[0]);
+  const [delayMode, setDelayMode] = useState<'days' | 'date'>('days');
+  const [durationDays, setDurationDays] = useState<number>(10);
   const [priority, setPriority] = useState<PriorityLevel>('moyenne');
   const [observations, setObservations] = useState('');
   const [scannedDocName, setScannedDocName] = useState('');
@@ -117,8 +120,8 @@ export const MailModal: React.FC<MailModalProps> = ({
   const departments = [
     'Direction (DLVS)',
     'Service des Licences (SL)',
+    'Service de la Vigilance des Produits de Santé (SVPS)',
     'Service de la Surveillance du Marché (SSMUR)',
-    'Service des Vigilances et des Produits de Santé (SVPS)'
   ];
 
   return (
@@ -306,29 +309,125 @@ export const MailModal: React.FC<MailModalProps> = ({
 
               {/* Dates & Pièce jointe */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Date de réception
-                  </label>
-                  <input
-                    type="date"
-                    required
-                    value={receiptDate}
-                    onChange={(e) => setReceiptDate(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Date limite (SLA)
-                  </label>
-                  <input
-                    type="date"
-                    required
-                    value={dueDate}
-                    onChange={(e) => setDueDate(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 font-semibold"
-                  />
+                <div className="sm:col-span-3 p-3 rounded-xl bg-blue-50/60 border border-blue-200/80 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                      <Clock className="w-3.5 h-3.5 text-blue-600" />
+                      Délai de traitement du courrier (SLA)
+                    </span>
+                    <div className="inline-flex bg-white rounded-lg p-0.5 border border-blue-200">
+                      <button
+                        type="button"
+                        onClick={() => setDelayMode('days')}
+                        className={`px-2 py-0.5 rounded-md text-[10px] font-bold cursor-pointer ${
+                          delayMode === 'days' ? 'bg-blue-600 text-white' : 'text-slate-600'
+                        }`}
+                      >
+                        Nombre de jours
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDelayMode('date')}
+                        className={`px-2 py-0.5 rounded-md text-[10px] font-bold cursor-pointer ${
+                          delayMode === 'date' ? 'bg-blue-600 text-white' : 'text-slate-600'
+                        }`}
+                      >
+                        Date limite
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                        Date de réception
+                      </label>
+                      <input
+                        type="date"
+                        required
+                        value={receiptDate}
+                        onChange={(e) => {
+                          const nextRec = e.target.value;
+                          setReceiptDate(nextRec);
+                          if (delayMode === 'days') {
+                            setDueDate(addDaysToIsoDate(nextRec, durationDays));
+                          } else if (dueDate) {
+                            setDurationDays(Math.max(0, diffDaysIso(nextRec, dueDate)));
+                          }
+                        }}
+                        className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-900"
+                      />
+                    </div>
+
+                    {delayMode === 'days' ? (
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                          Délai de traitement (jours)
+                        </label>
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="number"
+                            min={0}
+                            max={365}
+                            required
+                            value={durationDays}
+                            onChange={(e) => {
+                              const d = Math.max(0, parseInt(e.target.value || '0', 10) || 0);
+                              setDurationDays(d);
+                              setDueDate(addDaysToIsoDate(receiptDate, d));
+                            }}
+                            className="w-full px-3 py-2 bg-white border border-blue-300 rounded-lg text-slate-900 font-bold"
+                          />
+                          <span className="text-[11px] font-bold text-slate-500 shrink-0">j</span>
+                        </div>
+                      </div>
+                    ) : (
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                          Date limite (SLA)
+                        </label>
+                        <input
+                          type="date"
+                          required
+                          value={dueDate}
+                          onChange={(e) => {
+                            const nextDue = e.target.value;
+                            setDueDate(nextDue);
+                            setDurationDays(Math.max(0, diffDaysIso(receiptDate, nextDue)));
+                          }}
+                          className="w-full px-3 py-2 bg-white border border-blue-300 rounded-lg text-slate-900 font-semibold"
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-blue-200/70">
+                    <div className="flex flex-wrap items-center gap-1">
+                      <span className="text-[10px] font-bold text-slate-500">Raccourcis :</span>
+                      {[2, 5, 7, 10, 15, 30].map(preset => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => {
+                            setDelayMode('days');
+                            setDurationDays(preset);
+                            setDueDate(addDaysToIsoDate(receiptDate, preset));
+                          }}
+                          className={`px-2 py-0.5 rounded text-[10px] font-bold border cursor-pointer ${
+                            durationDays === preset
+                              ? 'bg-blue-600 text-white border-blue-600'
+                              : 'bg-white text-slate-600 border-slate-200 hover:border-blue-400'
+                          }`}
+                        >
+                          {preset}j
+                        </button>
+                      ))}
+                    </div>
+                    <span className="text-[11px] font-bold text-blue-800 inline-flex items-center gap-1">
+                      <Calendar className="w-3.5 h-3.5 text-blue-600" />
+                      Échéance : <strong>{dueDate}</strong> ({durationDays}j)
+                    </span>
+                  </div>
                 </div>
                 <div className="sm:col-span-3 pt-1">
                   <label className="block text-xs font-semibold text-slate-700 mb-1">

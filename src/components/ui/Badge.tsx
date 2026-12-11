@@ -23,6 +23,7 @@ export const Badge: React.FC<BadgeProps> = ({
       termine: { label: 'Terminé / Conforme', bg: 'bg-emerald-50 text-emerald-800 border-emerald-200', text: 'text-emerald-700', dot: 'bg-emerald-500' },
       en_cours: { label: 'En cours', bg: 'bg-blue-50 text-blue-800 border-blue-200', text: 'text-blue-700', dot: 'bg-blue-500' },
       en_attente: { label: 'En attente', bg: 'bg-amber-50 text-amber-800 border-amber-200', text: 'text-amber-700', dot: 'bg-amber-500' },
+      en_suspens: { label: 'En suspens', bg: 'bg-purple-50 text-purple-800 border-purple-200', text: 'text-purple-700', dot: 'bg-purple-500' },
       en_retard: { label: 'En retard / Non conforme', bg: 'bg-rose-50 text-rose-800 border-rose-200', text: 'text-rose-700', dot: 'bg-rose-500' },
       a_faire: { label: 'À faire', bg: 'bg-slate-100 text-slate-800 border-slate-200', text: 'text-slate-700', dot: 'bg-slate-400' },
       annule: { label: 'Annulé', bg: 'bg-gray-100 text-gray-500 border-gray-200', text: 'text-gray-500', dot: 'bg-gray-400' },

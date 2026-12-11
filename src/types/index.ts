@@ -9,6 +9,7 @@ export type ActivityStatus =
   | 'a_faire' 
   | 'en_cours' 
   | 'en_attente' 
+  | 'en_suspens'
   | 'termine' 
   | 'annule' 
   | 'en_retard';
@@ -28,7 +29,8 @@ export type ActivityType =
   | 'Réunion Technique' 
   | 'Autre'
   // Compatibilité
-  | 'Vigilance & Alerte';
+  | 'Vigilance & Alerte'
+  | (string & {});
 
 export interface UserProfile {
   id: string;

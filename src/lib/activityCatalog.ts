@@ -38,6 +38,20 @@ export const ACTIVITY_CATALOG: CatalogActivityGroup[] = [
     ],
   },
   {
+    serviceKey: 'SVPS',
+    serviceLabel: 'Service de la Vigilance des Produits de Santé (SVPS)',
+    items: [
+      { title: 'Enregistrement et évaluation des rapports PSUR / PBRER / DSUR', department: 'Service de la Vigilance des Produits de Santé (SVPS)', defaultType: 'Évaluation Dossier' },
+      { title: "Enregistrement et évaluation des effets indésirables des Essais Cliniques (EIG / SUSAR)", department: 'Service de la Vigilance des Produits de Santé (SVPS)', defaultType: 'Notifications des EI / MAPI' },
+      { title: "Suivi d'imputabilité des cas MAPI / EI (Campagnes CPS, HPV, nVPO2, RR, Cas OMS)", department: 'Service de la Vigilance des Produits de Santé (SVPS)', defaultType: 'Notifications des EI / MAPI' },
+      { title: 'Soumission des données sur VigiFlow et VigiLyse', department: 'Service de la Vigilance des Produits de Santé (SVPS)', defaultType: 'Notifications des EI / MAPI' },
+      { title: 'Validation des données de vigilance des Programmes (PNLP, ANSSP, ANTS, ABMS)', department: 'Service de la Vigilance des Produits de Santé (SVPS)', defaultType: 'Notifications des EI / MAPI' },
+      { title: 'Organisation du Comité Technique de Vigilance des Produits de Santé', department: 'Service de la Vigilance des Produits de Santé (SVPS)', defaultType: 'Réunion Technique' },
+      { title: 'Formation des Points Focaux de Vigilance (PFV)', department: 'Service de la Vigilance des Produits de Santé (SVPS)', defaultType: 'Formation' },
+      { title: 'Réunion avec les Points Focaux de Vigilance (Hôpitaux / Grossistes & Pharmaciens / Programmes)', department: 'Service de la Vigilance des Produits de Santé (SVPS)', defaultType: 'Réunion Technique' },
+    ],
+  },
+  {
     serviceKey: 'SSMUR',
     serviceLabel: 'Service de la Surveillance du Marché (SSMUR)',
     items: [
@@ -51,20 +65,6 @@ export const ACTIVITY_CATALOG: CatalogActivityGroup[] = [
       { title: 'Destruction des déchets pharmaceutiques collectés', department: 'Service de la Surveillance du Marché (SSMUR)', defaultType: 'Inspection' },
       { title: "Campagne de sensibilisation et usage rationnel des produits de santé", department: 'Service de la Surveillance du Marché (SSMUR)', defaultType: 'Autre' },
       { title: 'Séance de travail avec les Grossistes-Répartiteurs / ONPB / GTT-PMS', department: 'Service de la Surveillance du Marché (SSMUR)', defaultType: 'Réunion Technique' },
-    ],
-  },
-  {
-    serviceKey: 'SVPS',
-    serviceLabel: 'Service de la Vigilance des Produits de Santé (SVPS)',
-    items: [
-      { title: 'Enregistrement et évaluation des rapports PSUR / PBRER / DSUR', department: 'Service de la Vigilance des Produits de Santé (SVPS)', defaultType: 'Évaluation Dossier' },
-      { title: "Enregistrement et évaluation des effets indésirables des Essais Cliniques (EIG / SUSAR)", department: 'Service de la Vigilance des Produits de Santé (SVPS)', defaultType: 'Notifications des EI / MAPI' },
-      { title: "Suivi d'imputabilité des cas MAPI / EI (Campagnes CPS, HPV, nVPO2, RR, Cas OMS)", department: 'Service de la Vigilance des Produits de Santé (SVPS)', defaultType: 'Notifications des EI / MAPI' },
-      { title: 'Soumission des données sur VigiFlow et VigiLyse', department: 'Service de la Vigilance des Produits de Santé (SVPS)', defaultType: 'Notifications des EI / MAPI' },
-      { title: 'Validation des données de vigilance des Programmes (PNLP, ANSSP, ANTS, ABMS)', department: 'Service de la Vigilance des Produits de Santé (SVPS)', defaultType: 'Notifications des EI / MAPI' },
-      { title: 'Organisation du Comité Technique de Vigilance des Produits de Santé', department: 'Service de la Vigilance des Produits de Santé (SVPS)', defaultType: 'Réunion Technique' },
-      { title: 'Formation des Points Focaux de Vigilance (PFV)', department: 'Service de la Vigilance des Produits de Santé (SVPS)', defaultType: 'Formation' },
-      { title: 'Réunion avec les Points Focaux de Vigilance (Hôpitaux / Grossistes & Pharmaciens / Programmes)', department: 'Service de la Vigilance des Produits de Santé (SVPS)', defaultType: 'Réunion Technique' },
     ],
   },
   {

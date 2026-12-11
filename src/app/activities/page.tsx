@@ -35,7 +35,7 @@ function ActivitiesContent() {
   const searchParams = useSearchParams();
   const initialSearch = searchParams.get('search') || '';
 
-  const { activities, allUsers, sendChatMessage, showToast } = useApp();
+  const { currentUser, activities, allUsers, sendChatMessage, showToast } = useApp();
 
   const [viewMode, setViewMode] = useState<'table' | 'kanban' | 'calendar'>('table');
   const [search, setSearch] = useState(initialSearch);
@@ -183,14 +183,49 @@ function ActivitiesContent() {
     };
   }, [activities]);
 
+  const isDirector = currentUser.role === 'admin' || Boolean(currentUser.is_hidden);
+  const isChefService = currentUser.role === 'chef_service';
+
+  const matchesChefService = (dept?: string): boolean => {
+    const myDept = (currentUser.department || '').toLowerCase();
+    const d = (dept || '').toLowerCase();
+    if (!myDept || !d) return false;
+    if (d === myDept) return true;
+    if (myDept.includes('svps') || myDept.includes('vigilance')) return d.includes('svps') || d.includes('vigilance');
+    if (myDept.includes('ssmur') || myDept.includes('surveillance')) return d.includes('ssmur') || d.includes('surveillance');
+    if (myDept.includes('licences') || myDept.includes('(sl)')) return d.includes('licences') || d.includes('(sl)');
+    return false;
+  };
+
   const handleAlertOverdueViaChat = () => {
-    if (perfStats.overdueList.length === 0) return;
-    const lines = perfStats.overdueList.slice(0, 6).map(
-      ({ act, perf }) => `• ${act.code} (${act.manager_name}) : ${act.title} — ${perf.label}`
-    );
-    const msg = `⚠️ ALERTE DÉLAIS ACTIVIA — ${perfStats.overdueList.length} activité(s) en retard détectée(s) :\n${lines.join('\n')}\nMerci de mettre à jour l'avancement ou de déclarer la réalisation avec preuves.`;
-    sendChatMessage('ALL', msg, '/activities');
-    showToast(`Alerte envoyée à tous les agents pour ${perfStats.overdueList.length} activité(s) en retard !`, 'success');
+    if (!isDirector && !isChefService) return;
+
+    if (isDirector) {
+      if (perfStats.overdueList.length === 0) return;
+      const lines = perfStats.overdueList.slice(0, 6).map(
+        ({ act, perf }) => `• ${act.code} (${act.manager_name}) : ${act.title} — ${perf.label}`
+      );
+      const msg = `⚠️ ALERTE DÉLAIS DIRECTION DLVS — ${perfStats.overdueList.length} activité(s) en retard détectée(s) :\n${lines.join('\n')}\nMerci de mettre à jour l'avancement ou de déclarer la réalisation avec preuves.`;
+      sendChatMessage('ALL', msg, '/activities');
+      showToast(`Alerte diffusée à toutes les équipes pour ${perfStats.overdueList.length} activité(s) en retard !`, 'success');
+    } else if (isChefService) {
+      const myServiceOverdue = perfStats.overdueList.filter(({ act }) => matchesChefService(act.department));
+      if (myServiceOverdue.length === 0) {
+        showToast('Aucune activité en retard détectée dans votre service.', 'info');
+        return;
+      }
+      const serviceAgents = allUsers.filter(
+        u => !u.is_hidden && u.id !== currentUser.id && matchesChefService(u.department)
+      );
+      const lines = myServiceOverdue.slice(0, 6).map(
+        ({ act, perf }) => `• ${act.code} (${act.manager_name}) : ${act.title} — ${perf.label}`
+      );
+      const msg = `⚠️ ALERTE DÉLAIS (${currentUser.department}) — ${myServiceOverdue.length} activité(s) en retard dans notre service :\n${lines.join('\n')}\nMerci de faire le point et joindre les preuves de réalisation.`;
+      serviceAgents.forEach(agent => {
+        sendChatMessage(agent.id, msg, '/activities');
+      });
+      showToast(`Alerte envoyée aux ${serviceAgents.length} agent(s) de votre service !`, 'success');
+    }
   };
 
   return (
@@ -321,7 +356,7 @@ function ActivitiesContent() {
           </div>
         </div>
 
-        {/* Alerte rouge actionnable si des activités sont en retard */}
+        {/* Alerte rouge actionnable si des activités sont en retard (Directrice -> Tous, Chef de service -> Son service) */}
         {perfStats.overdueList.length > 0 && (
           <div className="px-4 py-3 rounded-xl bg-rose-600 text-white flex flex-wrap items-center justify-between gap-3 shadow-sm">
             <div className="flex items-center gap-2.5 text-xs">
@@ -330,13 +365,15 @@ function ActivitiesContent() {
                 <strong>Alerte Performance :</strong> {perfStats.overdueList.length} activité(s) ont dépassé leur délai d’exécution sans être déclarées réalisées.
               </span>
             </div>
-            <button
-              type="button"
-              onClick={handleAlertOverdueViaChat}
-              className="px-3 py-1.5 rounded-lg bg-white text-rose-700 hover:bg-rose-50 text-xs font-extrabold transition-colors cursor-pointer shrink-0"
-            >
-              Alerter l’équipe via Messagerie
-            </button>
+            {(isDirector || isChefService) && (
+              <button
+                type="button"
+                onClick={handleAlertOverdueViaChat}
+                className="px-3 py-1.5 rounded-lg bg-white text-rose-700 hover:bg-rose-50 text-xs font-extrabold transition-colors cursor-pointer shrink-0"
+              >
+                {isDirector ? 'Alerter toutes les équipes via Messagerie' : 'Alerter mon service via Messagerie'}
+              </button>
+            )}
           </div>
         )}
 
@@ -366,6 +403,7 @@ function ActivitiesContent() {
                 <option value="a_faire">À faire</option>
                 <option value="en_cours">En cours</option>
                 <option value="en_attente">En attente</option>
+                <option value="en_suspens">En suspens</option>
                 <option value="termine">Terminé</option>
                 <option value="en_retard">En retard</option>
               </select>
@@ -410,8 +448,8 @@ function ActivitiesContent() {
                 <option value="all">Tous les services</option>
                 <option value="Direction (DLVS)">Direction (DLVS)</option>
                 <option value="Service des Licences (SL)">Service des Licences (SL)</option>
-                <option value="Service de la Surveillance du Marché (SSMUR)">Service Surveillance Marché (SSMUR)</option>
                 <option value="Service de la Vigilance des Produits de Santé (SVPS)">Service Vigilance Produits (SVPS)</option>
+                <option value="Service de la Surveillance du Marché (SSMUR)">Service Surveillance Marché (SSMUR)</option>
               </select>
             </div>
           </div>

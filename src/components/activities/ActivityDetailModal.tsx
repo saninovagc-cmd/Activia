@@ -4,7 +4,7 @@ import { Activity, ActivityStatus, PriorityLevel, Task } from '@/types';
 import { useApp } from '@/context/AppContext';
 import { Badge } from '@/components/ui/Badge';
 import { downloadSampleDocument } from '@/lib/downloadUtils';
-import { evaluateActivityPerformance, getTodayIsoDate, diffDaysIso } from '@/lib/activityPerformanceUtils';
+import { evaluateActivityPerformance, getTodayIsoDate, diffDaysIso, canEditActivity } from '@/lib/activityPerformanceUtils';
 import { 
   X, 
   Calendar, 
@@ -71,6 +71,7 @@ export const ActivityDetailModal: React.FC<ActivityDetailModalProps> = ({
   if (!activity) return null;
 
   const perf = evaluateActivityPerformance(activity);
+  const canEdit = canEditActivity(currentUser, activity);
 
   const handleConfirmCompletion = (e: React.FormEvent) => {
     e.preventDefault();
@@ -166,7 +167,7 @@ export const ActivityDetailModal: React.FC<ActivityDetailModalProps> = ({
             <h2 className="text-lg font-bold text-slate-900 mt-2">{activity.title}</h2>
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            {activity.status !== 'termine' && (
+            {canEdit && activity.status !== 'termine' && (
               <button
                 onClick={() => {
                   setCompletionDate(getTodayIsoDate());
@@ -178,12 +179,18 @@ export const ActivityDetailModal: React.FC<ActivityDetailModalProps> = ({
                 Déclarer réalisée &amp; Preuves
               </button>
             )}
-            <button
-              onClick={() => onEdit(activity)}
-              className="px-3 py-1.5 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition-colors cursor-pointer"
-            >
-              Modifier
-            </button>
+            {canEdit ? (
+              <button
+                onClick={() => onEdit(activity)}
+                className="px-3 py-1.5 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition-colors cursor-pointer"
+              >
+                Modifier
+              </button>
+            ) : (
+              <span className="px-2.5 py-1 text-[11px] font-semibold text-slate-600 bg-slate-100 border border-slate-200 rounded-lg">
+                Lecture seule
+              </span>
+            )}
             <button
               onClick={onClose}
               className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer"
@@ -233,7 +240,7 @@ export const ActivityDetailModal: React.FC<ActivityDetailModalProps> = ({
             >
               📎 {perf.proofCount} preuve{perf.proofCount > 1 ? 's' : ''} de réalisation
             </span>
-            {activity.status === 'termine' && (
+            {canEdit && activity.status === 'termine' && (
               <button
                 onClick={() => {
                   setActiveTab('documents');
@@ -338,22 +345,28 @@ export const ActivityDetailModal: React.FC<ActivityDetailModalProps> = ({
 
         {/* Status quick switcher bar */}
         <div className="px-6 py-2.5 bg-slate-100/70 border-b border-slate-200 flex flex-wrap items-center justify-between text-xs gap-3">
-          <div className="flex items-center gap-2">
-            <span className="text-slate-600 font-medium">Changer de statut :</span>
-            {(['a_faire', 'en_cours', 'en_attente', 'termine', 'en_retard'] as ActivityStatus[]).map((st) => (
-              <button
-                key={st}
-                onClick={() => updateActivityStatus(activity.id, st)}
-                className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-all ${
-                  activity.status === st
-                    ? 'bg-slate-900 text-white shadow-xs'
-                    : 'bg-white text-slate-700 hover:bg-slate-200 border border-slate-200'
-                }`}
-              >
-                {st.replace('_', ' ')}
-              </button>
-            ))}
-          </div>
+          {canEdit ? (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-slate-600 font-medium">Changer de statut :</span>
+              {(['a_faire', 'en_cours', 'en_attente', 'en_suspens', 'termine', 'en_retard'] as ActivityStatus[]).map((st) => (
+                <button
+                  key={st}
+                  onClick={() => updateActivityStatus(activity.id, st)}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-all cursor-pointer ${
+                    activity.status === st
+                      ? 'bg-slate-900 text-white shadow-xs'
+                      : 'bg-white text-slate-700 hover:bg-slate-200 border border-slate-200'
+                  }`}
+                >
+                  {st === 'en_suspens' ? 'en suspens' : st.replace('_', ' ')}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <span className="text-[11px] text-slate-500 font-medium">
+              Consultation uniquement — Seul(e) <strong>{activity.manager_name}</strong> (ou la Directrice) peut modifier cette activité.
+            </span>
+          )}
 
           <div className="flex items-center gap-2">
             <span className="text-slate-500">Avancement :</span>

@@ -39,6 +39,7 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [activityType, setActivityType] = useState<ActivityType>('Réglementaire');
+  const [customActivityType, setCustomActivityType] = useState('');
   const [priority, setPriority] = useState<PriorityLevel>('moyenne');
   const [status, setStatus] = useState<ActivityStatus>('a_faire');
   const [progress, setProgress] = useState(0);
@@ -59,8 +60,8 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
   const departments = [
     'Direction (DLVS)',
     'Service des Licences (SL)',
-    'Service de la Surveillance du Marché (SSMUR)',
     'Service de la Vigilance des Produits de Santé (SVPS)',
+    'Service de la Surveillance du Marché (SSMUR)',
   ];
 
   const activityTypes: ActivityType[] = [
@@ -82,7 +83,14 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
       setSelectedCatalogTitle(match ? match.title : OTHER_ACTIVITY_VALUE);
       setTitle(activityToEdit.title);
       setDescription(activityToEdit.description);
-      setActivityType(activityToEdit.activity_type);
+      const isKnownType = activityTypes.includes(activityToEdit.activity_type);
+      if (isKnownType) {
+        setActivityType(activityToEdit.activity_type);
+        setCustomActivityType('');
+      } else {
+        setActivityType('Autre');
+        setCustomActivityType(activityToEdit.activity_type || '');
+      }
       setPriority(activityToEdit.priority);
       setStatus(activityToEdit.status);
       setProgress(activityToEdit.progress_percentage);
@@ -103,6 +111,7 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
       setTitle('');
       setDescription('');
       setActivityType('Réglementaire');
+      setCustomActivityType('');
       setPriority('moyenne');
       setStatus('a_faire');
       setProgress(0);
@@ -178,11 +187,16 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
       ? subActivities.filter(s => s.title.trim().length > 0)
       : [];
 
+    const finalActivityType: ActivityType =
+      activityType === 'Autre' && customActivityType.trim()
+        ? customActivityType.trim()
+        : activityType;
+
     if (activityToEdit) {
       updateActivity(activityToEdit.id, {
         title,
         description,
-        activity_type: activityType,
+        activity_type: finalActivityType,
         priority,
         status,
         progress_percentage: progress,
@@ -227,7 +241,7 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
       addActivity({
         title,
         description,
-        activity_type: activityType,
+        activity_type: finalActivityType,
         priority,
         status,
         progress_percentage: progress,
@@ -515,13 +529,27 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
               </label>
               <select
                 value={activityType}
-                onChange={(e) => setActivityType(e.target.value as ActivityType)}
+                onChange={(e) => {
+                  const val = e.target.value as ActivityType;
+                  setActivityType(val);
+                  if (val !== 'Autre') setCustomActivityType('');
+                }}
                 className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg font-medium text-slate-900"
               >
                 {activityTypes.map((t) => (
                   <option key={t} value={t}>{t}</option>
                 ))}
               </select>
+              {activityType === 'Autre' && (
+                <input
+                  type="text"
+                  required
+                  value={customActivityType}
+                  onChange={(e) => setCustomActivityType(e.target.value)}
+                  placeholder="Précisez le type de mission..."
+                  className="mt-2 w-full px-3 py-2 bg-amber-50 border border-amber-300 rounded-lg text-slate-900 font-medium focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                />
+              )}
             </div>
 
             <div>
@@ -693,6 +721,7 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
                 <option value="a_faire">À faire</option>
                 <option value="en_cours">En cours</option>
                 <option value="en_attente">En attente</option>
+                <option value="en_suspens">En suspens</option>
                 <option value="termine">Terminé</option>
                 <option value="en_retard">En retard</option>
                 <option value="annule">Annulé</option>

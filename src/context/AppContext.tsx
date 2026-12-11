@@ -1376,7 +1376,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       sender_type: data.sender_type || 'Usager',
       subject: data.subject || 'Courrier sans objet',
       mail_type: data.mail_type || 'Officiel',
-      department: data.department || 'Direction & SI Réglementaire',
+      department: data.department || 'Direction (DLVS)',
       manager_id: data.manager_id,
       manager_name: data.manager_name,
       due_date: data.due_date || new Date(Date.now() + 10 * 86400000).toISOString().split('T')[0],

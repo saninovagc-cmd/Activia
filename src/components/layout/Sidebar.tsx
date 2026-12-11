@@ -5,6 +5,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useApp } from '@/context/AppContext';
+import { canAccessSettingsModule } from '@/lib/activityPerformanceUtils';
 import { LogOut, ChevronDown, ChevronRight, FolderCheck, ShieldAlert, BookOpen } from 'lucide-react';
 
 interface NavItem {
@@ -51,6 +52,16 @@ export const SidebarContent: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
       ],
     },
     {
+      key: 'SVPS',
+      name: 'Vigilance des Produits (SVPS)',
+      items: [
+        { name: 'Revue PSUR / PBRER / DSUR', href: '/folders?type=PSUR+%2F+PBRER+%2F+DSUR' },
+        { name: 'Essais Cliniques & EIG', href: '/folders?type=Essais+Cliniques+%26+EIG' },
+        { name: 'Notifications EI & MAPI', href: '/signals?domain=notification' },
+        { name: 'Formations Points Focaux', href: '/trainings' },
+      ],
+    },
+    {
       key: 'SSMUR',
       name: 'Surveillance du Marché (SSMUR)',
       items: [
@@ -59,16 +70,6 @@ export const SidebarContent: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
         { name: 'Publicité & Promotion AMM', href: '/folders?type=Publicit%C3%A9' },
         { name: 'Destruction de Produits', href: '/folders?type=Destruction' },
         { name: 'Signalements & Falsifications', href: '/signals?domain=signalement' },
-      ],
-    },
-    {
-      key: 'SVPS',
-      name: 'Vigilance des Produits (SVPS)',
-      items: [
-        { name: 'Revue PSUR / PBRER / DSUR', href: '/folders?type=PSUR+%2F+PBRER+%2F+DSUR' },
-        { name: 'Essais Cliniques & EIG', href: '/folders?type=Essais+Cliniques+%26+EIG' },
-        { name: 'Notifications EI & MAPI', href: '/signals?domain=notification' },
-        { name: 'Formations Points Focaux', href: '/trainings' },
       ],
     },
   ];
@@ -113,15 +114,19 @@ export const SidebarContent: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
         ...metierServices.flatMap(s => s.items)
       ],
     },
-    {
-      id: 'donnees',
-      number: '05',
-      title: 'PARAMÈTRE & CONFIGURATION',
-      items: [
-        { name: 'Journal d’Audit & Sécurité', href: '/audit' },
-        { name: 'Référentiels & Paramètres', href: '/settings' },
-      ],
-    },
+    ...(canAccessSettingsModule(currentUser)
+      ? [
+          {
+            id: 'donnees',
+            number: '05',
+            title: 'PARAMÈTRE & CONFIGURATION',
+            items: [
+              { name: 'Journal d’Audit & Sécurité', href: '/audit' },
+              { name: 'Référentiels & Paramètres', href: '/settings' },
+            ],
+          },
+        ]
+      : []),
   ];
 
   // Helper pour vérifier si un élément de navigation est actif

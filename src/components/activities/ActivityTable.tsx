@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { Activity } from '@/types';
 import { Badge } from '@/components/ui/Badge';
-import { evaluateActivityPerformance } from '@/lib/activityPerformanceUtils';
+import { evaluateActivityPerformance, canEditActivity } from '@/lib/activityPerformanceUtils';
 import { 
   Eye, 
   Edit3, 
@@ -56,10 +56,10 @@ export const ActivityTable: React.FC<ActivityTableProps> = ({
   // Regroupement par Personnel (par défaut) ou par Service
   const SERVICE_ORDER = [
     'Direction (DLVS)',
+    'Service des Licences (SL)',
     'Service de la Vigilance des Produits de Santé (SVPS)',
     'Service des Vigilances et des Produits de Santé (SVPS)',
     'Service de la Surveillance du Marché (SSMUR)',
-    'Service des Licences (SL)',
   ];
 
   const getInitials = (name: string) => {
@@ -286,14 +286,16 @@ export const ActivityTable: React.FC<ActivityTableProps> = ({
                             <Eye className="w-3.5 h-3.5" />
                             <span>Détails</span>
                           </button>
-                          <button
-                            onClick={() => onEdit(act)}
-                            className="px-2.5 py-1 text-xs font-semibold text-amber-800 bg-amber-50 hover:bg-amber-100 rounded-lg flex items-center gap-1 transition-colors"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                            <span>Modifier</span>
-                          </button>
-                          {canDelete && (
+                          {canEditActivity(currentUser, act) && (
+                            <button
+                              onClick={() => onEdit(act)}
+                              className="px-2.5 py-1 text-xs font-semibold text-amber-800 bg-amber-50 hover:bg-amber-100 rounded-lg flex items-center gap-1 transition-colors"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                              <span>Modifier</span>
+                            </button>
+                          )}
+                          {canDelete && canEditActivity(currentUser, act) && (
                             <button
                               onClick={() => {
                                 if (confirm(`Confirmez-vous la suppression de l'activité ${act.code} ?`)) {
@@ -527,14 +529,16 @@ export const ActivityTable: React.FC<ActivityTableProps> = ({
                               >
                                 <Eye className="w-3.5 h-3.5" />
                               </button>
-                              <button
-                                onClick={() => onEdit(act)}
-                                className="p-1.5 text-slate-500 hover:text-amber-600 hover:bg-slate-100 rounded-md transition-colors"
-                                title="Modifier"
-                              >
-                                <Edit3 className="w-3.5 h-3.5" />
-                              </button>
-                              {canDelete && (
+                              {canEditActivity(currentUser, act) && (
+                                <button
+                                  onClick={() => onEdit(act)}
+                                  className="p-1.5 text-slate-500 hover:text-amber-600 hover:bg-slate-100 rounded-md transition-colors"
+                                  title="Modifier"
+                                >
+                                  <Edit3 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                              {canDelete && canEditActivity(currentUser, act) && (
                                 <button
                                   onClick={() => {
                                     if (confirm(`Confirmez-vous la suppression de l'activité ${act.code} ?`)) {

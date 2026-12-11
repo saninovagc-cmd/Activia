@@ -1,4 +1,67 @@
-import { Activity } from '@/types';
+import { Activity, UserProfile } from '@/types';
+
+/**
+ * Règle 1 : Seul le responsable qui a saisi l'activité (ou la Directrice / Super Admin)
+ * peut modifier, changer le statut, ajouter des preuves ou supprimer l'activité.
+ * Les autres agents peuvent uniquement la consulter.
+ */
+export const canEditActivity = (user: UserProfile | null | undefined, act: Activity): boolean => {
+  if (!user) return false;
+  if (user.is_hidden || user.username?.toLowerCase() === 'saninovagc') return true;
+  if (user.role === 'admin') return true;
+  return act.manager_id === user.id;
+};
+
+/**
+ * Règle 6 : Seules Dr. SATCHIVI Jocelyne KANLE et Dr. DOSSOU YOVO H. O. Mael
+ * (ainsi que le compte Super Admin furtif) ont accès au module Paramètres & Configuration.
+ */
+export const canAccessSettingsModule = (user: UserProfile | null | undefined): boolean => {
+  if (!user) return false;
+  if (user.is_hidden || user.username?.toLowerCase() === 'saninovagc') return true;
+  const uname = (user.username || '').toLowerCase();
+  const full = (user.full_name || '').toLowerCase();
+  return (
+    uname === 'jsatchivi' ||
+    uname === 'mdossouyovo' ||
+    user.id === 'a0000000-0000-0000-0000-000000000001' ||
+    user.id === 'a0000000-0000-0000-0000-000000000010' ||
+    full.includes('satchivi') ||
+    full.includes('dossou yovo')
+  );
+};
+
+/** Évaluation générique de délai pour Dossiers, Demandes et Courriers */
+export const evaluateGenericDeadline = (
+  startDate?: string,
+  dueDate?: string,
+  isClosed?: boolean
+): { plannedDays: number; daysRemaining: number; isOverdue: boolean; isDueSoon: boolean; label: string; tone: 'emerald' | 'amber' | 'rose' | 'blue' } => {
+  const today = getTodayIsoDate();
+  const plannedDays = Math.max(0, diffDaysIso(startDate, dueDate));
+  const daysRemaining = diffDaysIso(today, dueDate);
+  if (isClosed) {
+    return { plannedDays, daysRemaining, isOverdue: false, isDueSoon: false, label: 'Traité / Clôturé', tone: 'emerald' };
+  }
+  if (!dueDate) {
+    return { plannedDays: 0, daysRemaining: 0, isOverdue: false, isDueSoon: false, label: 'Sans échéance', tone: 'blue' };
+  }
+  if (daysRemaining < 0) {
+    const late = Math.abs(daysRemaining);
+    return { plannedDays, daysRemaining, isOverdue: true, isDueSoon: false, label: `En retard de ${late}j`, tone: 'rose' };
+  }
+  if (daysRemaining <= 3) {
+    return {
+      plannedDays,
+      daysRemaining,
+      isOverdue: false,
+      isDueSoon: true,
+      label: daysRemaining === 0 ? "Échéance aujourd'hui" : `Échéance dans ${daysRemaining}j`,
+      tone: 'amber',
+    };
+  }
+  return { plannedDays, daysRemaining, isOverdue: false, isDueSoon: false, label: `${daysRemaining}j restants`, tone: 'blue' };
+};
 
 export const getTodayIsoDate = (): string => new Date().toISOString().split('T')[0];
 
@@ -56,7 +119,7 @@ export const evaluateActivityPerformance = (act: Activity): ActivityPerformanceS
     };
   }
 
-  if (act.status === 'annule') {
+  if (act.status === 'annule' || act.status === 'en_suspens') {
     return {
       plannedDays,
       daysRemaining,
@@ -66,7 +129,7 @@ export const evaluateActivityPerformance = (act: Activity): ActivityPerformanceS
       completedOnTime: null,
       completionDelayDays: 0,
       proofCount,
-      label: 'Annulée',
+      label: act.status === 'en_suspens' ? 'En suspens' : 'Annulée',
       tone: 'slate',
     };
   }
