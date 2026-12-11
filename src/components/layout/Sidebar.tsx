@@ -93,6 +93,7 @@ export const SidebarContent: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
         { name: 'Activités de la Direction', href: '/activities' },
         { name: 'Tâches & Délais', href: '/tasks' },
         { name: 'Calendrier Global', href: '/calendar' },
+        { name: 'Rapport Synthétique IA', href: '/activities/report' },
       ],
     },
     {
@@ -146,6 +147,7 @@ export const SidebarContent: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
     // Si la route courante a des query params métiers, ne pas surligner le lien générique
     if (href === '/folders' && searchParams.get('type')) return false;
     if (href === '/signals' && searchParams.get('domain')) return false;
+    if (href === '/activities' && pathname === '/activities/report') return false;
     return pathname === href || (href !== '/dashboard' && pathname.startsWith(href + '/'));
   };
 
