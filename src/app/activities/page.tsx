@@ -205,7 +205,7 @@ function ActivitiesContent() {
       const lines = perfStats.overdueList.slice(0, 6).map(
         ({ act, perf }) => `• ${act.code} (${act.manager_name}) : ${act.title} — ${perf.label}`
       );
-      const msg = `⚠️ ALERTE DÉLAIS DIRECTION DLVS — ${perfStats.overdueList.length} activité(s) en retard détectée(s) :\n${lines.join('\n')}\nMerci de mettre à jour l'avancement ou de déclarer la réalisation avec preuves.`;
+      const msg = `ALERTE DÉLAIS DIRECTION DLVS — ${perfStats.overdueList.length} activité(s) en retard détectée(s) :\n${lines.join('\n')}\nMerci de mettre à jour l'avancement ou de déclarer la réalisation avec preuves.`;
       sendChatMessage('ALL', msg, '/activities');
       showToast(`Alerte diffusée à toutes les équipes pour ${perfStats.overdueList.length} activité(s) en retard !`, 'success');
     } else if (isChefService) {
@@ -220,7 +220,7 @@ function ActivitiesContent() {
       const lines = myServiceOverdue.slice(0, 6).map(
         ({ act, perf }) => `• ${act.code} (${act.manager_name}) : ${act.title} — ${perf.label}`
       );
-      const msg = `⚠️ ALERTE DÉLAIS (${currentUser.department}) — ${myServiceOverdue.length} activité(s) en retard dans notre service :\n${lines.join('\n')}\nMerci de faire le point et joindre les preuves de réalisation.`;
+      const msg = `ALERTE DÉLAIS (${currentUser.department}) — ${myServiceOverdue.length} activité(s) en retard dans notre service :\n${lines.join('\n')}\nMerci de faire le point et joindre les preuves de réalisation.`;
       serviceAgents.forEach(agent => {
         sendChatMessage(agent.id, msg, '/activities');
       });

@@ -707,8 +707,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         id: notifId,
         user_id: currentUser.id,
         title: perf.isOverdue
-          ? `⚠️ Activité en retard : ${act.code}`
-          : `⏳ Échéance imminente : ${act.code}`,
+          ? `Activité en retard : ${act.code}`
+          : `Échéance imminente : ${act.code}`,
         message: `${act.title} (${act.manager_name}) — ${perf.label}. Pensez à déclarer la réalisation et joindre les preuves.`,
         type: 'deadline',
         link: '/activities',

@@ -346,7 +346,7 @@ export const SidebarContent: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
                         >
                           <div className="flex items-center justify-between">
                             <span className="flex items-center gap-1.5 truncate">
-                              <span className="text-[11px]">📁</span>
+                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
                               <span className="truncate">Tous les Dossiers DLVS (Vue Globale)</span>
                             </span>
                             {pathname === '/folders' && !searchParams.get('type') && (

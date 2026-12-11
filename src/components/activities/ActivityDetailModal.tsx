@@ -101,7 +101,7 @@ export const ActivityDetailModal: React.FC<ActivityDetailModalProps> = ({
     const proofSummary = completionProofs.length > 0
       ? `${completionProofs.length} preuve(s) jointe(s) : ${completionProofs.map(p => p.name).join(', ')}`
       : 'aucune nouvelle preuve jointe';
-    const fullNote = `✅ Activité déclarée réalisée le ${effectiveDate} (${delayLabel}) — ${proofSummary}.${completionNote.trim() ? `\nNote : ${completionNote.trim()}` : ''}`;
+    const fullNote = `Activité déclarée réalisée le ${effectiveDate} (${delayLabel}) — ${proofSummary}.${completionNote.trim() ? `\nNote : ${completionNote.trim()}` : ''}`;
     addCommentToActivity(activity.id, fullNote);
 
     showToast(
@@ -238,7 +238,7 @@ export const ActivityDetailModal: React.FC<ActivityDetailModalProps> = ({
                   : 'bg-white/80 text-slate-600 border-slate-300'
               }`}
             >
-              📎 {perf.proofCount} preuve{perf.proofCount > 1 ? 's' : ''} de réalisation
+              {perf.proofCount} preuve{perf.proofCount > 1 ? 's' : ''} de réalisation
             </span>
             {canEdit && activity.status === 'termine' && (
               <button
@@ -289,10 +289,10 @@ export const ActivityDetailModal: React.FC<ActivityDetailModalProps> = ({
                 {completionDate && (
                   <p className="mt-1 text-[10px] font-bold">
                     {diffDaysIso(activity.due_date, completionDate) <= 0 ? (
-                      <span className="text-emerald-700">✓ Réalisée dans le délai imparti (échéance : {activity.due_date})</span>
+                      <span className="text-emerald-700">Réalisée dans le délai imparti (échéance : {activity.due_date})</span>
                     ) : (
                       <span className="text-amber-700">
-                        ⚠ Réalisée avec {diffDaysIso(activity.due_date, completionDate)} jour(s) de dépassement
+                        Réalisée avec {diffDaysIso(activity.due_date, completionDate)} jour(s) de dépassement
                       </span>
                     )}
                   </p>

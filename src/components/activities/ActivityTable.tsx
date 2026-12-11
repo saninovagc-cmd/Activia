@@ -210,7 +210,7 @@ export const ActivityTable: React.FC<ActivityTableProps> = ({
                     </div>
                   </div>
                   <span className="text-[10px] font-semibold bg-white/20 px-2 py-0.5 rounded-full shrink-0">
-                    {group.items.length} act. {doneCount > 0 ? `• ${doneCount} ✓` : ''} {lateCount > 0 ? `• ${lateCount} retard` : ''}
+                    {group.items.length} act. {doneCount > 0 ? `• ${doneCount} réalisée(s)` : ''} {lateCount > 0 ? `• ${lateCount} retard` : ''}
                   </span>
                 </div>
 

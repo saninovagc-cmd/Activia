@@ -456,7 +456,7 @@ export const RolePermissionsMatrix: React.FC<RolePermissionsMatrixProps> = ({ us
                       : 'bg-slate-50 text-slate-400 border-slate-200'
                   }`}
                 >
-                  <span>👁️ Lecture</span>
+                  <span>Lecture</span>
                   <input type="checkbox" checked={perms.read} readOnly className="w-3.5 h-3.5 pointer-events-none accent-blue-600" />
                 </button>
 
@@ -469,7 +469,7 @@ export const RolePermissionsMatrix: React.FC<RolePermissionsMatrixProps> = ({ us
                       : 'bg-slate-50 text-slate-400 border-slate-200'
                   }`}
                 >
-                  <span>✍️ Écriture</span>
+                  <span>Écriture</span>
                   <input type="checkbox" checked={perms.write} readOnly className="w-3.5 h-3.5 pointer-events-none accent-emerald-600" />
                 </button>
 
@@ -482,7 +482,7 @@ export const RolePermissionsMatrix: React.FC<RolePermissionsMatrixProps> = ({ us
                       : 'bg-slate-50 text-slate-400 border-slate-200'
                   }`}
                 >
-                  <span>✅ Validation</span>
+                  <span>Validation</span>
                   <input type="checkbox" checked={perms.validate} readOnly className="w-3.5 h-3.5 pointer-events-none accent-cyan-600" />
                 </button>
 
@@ -495,7 +495,7 @@ export const RolePermissionsMatrix: React.FC<RolePermissionsMatrixProps> = ({ us
                       : 'bg-slate-50 text-slate-400 border-slate-200'
                   }`}
                 >
-                  <span>🗑️ Supprimer</span>
+                  <span>Supprimer</span>
                   <input type="checkbox" checked={perms.delete} readOnly className="w-3.5 h-3.5 pointer-events-none accent-rose-600" />
                 </button>
 
@@ -508,7 +508,7 @@ export const RolePermissionsMatrix: React.FC<RolePermissionsMatrixProps> = ({ us
                       : 'bg-slate-50 text-slate-400 border-slate-200'
                   }`}
                 >
-                  <span>📥 Export</span>
+                  <span>Export</span>
                   <input type="checkbox" checked={perms.export} readOnly className="w-3.5 h-3.5 pointer-events-none accent-indigo-600" />
                 </button>
               </div>
@@ -533,7 +533,7 @@ export const RolePermissionsMatrix: React.FC<RolePermissionsMatrixProps> = ({ us
                 title="Cliquer pour tout cocher/décocher cette colonne"
               >
                 <div className="flex flex-col items-center gap-0.5">
-                  <span className="text-slate-900 group-hover:text-blue-700 font-extrabold">👁️ Lecture</span>
+                  <span className="text-slate-900 group-hover:text-blue-700 font-extrabold">Lecture</span>
                   <span className="text-[9px] font-normal text-slate-500 lowercase">consultation</span>
                 </div>
               </th>
@@ -545,7 +545,7 @@ export const RolePermissionsMatrix: React.FC<RolePermissionsMatrixProps> = ({ us
                 title="Cliquer pour tout cocher/décocher cette colonne"
               >
                 <div className="flex flex-col items-center gap-0.5">
-                  <span className="text-slate-900 group-hover:text-blue-700 font-extrabold">✍️ Écriture</span>
+                  <span className="text-slate-900 group-hover:text-blue-700 font-extrabold">Écriture</span>
                   <span className="text-[9px] font-normal text-slate-500 lowercase">créer / éditer</span>
                 </div>
               </th>
@@ -557,7 +557,7 @@ export const RolePermissionsMatrix: React.FC<RolePermissionsMatrixProps> = ({ us
                 title="Cliquer pour tout cocher/décocher cette colonne"
               >
                 <div className="flex flex-col items-center gap-0.5">
-                  <span className="text-slate-900 group-hover:text-blue-700 font-extrabold">✅ Validation</span>
+                  <span className="text-slate-900 group-hover:text-blue-700 font-extrabold">Validation</span>
                   <span className="text-[9px] font-normal text-slate-500 lowercase">visa / décision</span>
                 </div>
               </th>
@@ -569,7 +569,7 @@ export const RolePermissionsMatrix: React.FC<RolePermissionsMatrixProps> = ({ us
                 title="Cliquer pour tout cocher/décocher cette colonne"
               >
                 <div className="flex flex-col items-center gap-0.5">
-                  <span className="text-slate-900 group-hover:text-blue-700 font-extrabold">🗑️ Suppression</span>
+                  <span className="text-slate-900 group-hover:text-blue-700 font-extrabold">Suppression</span>
                   <span className="text-[9px] font-normal text-slate-500 lowercase">clôture / rejet</span>
                 </div>
               </th>
@@ -581,7 +581,7 @@ export const RolePermissionsMatrix: React.FC<RolePermissionsMatrixProps> = ({ us
                 title="Cliquer pour tout cocher/décocher cette colonne"
               >
                 <div className="flex flex-col items-center gap-0.5">
-                  <span className="text-slate-900 group-hover:text-blue-700 font-extrabold">📥 Export</span>
+                  <span className="text-slate-900 group-hover:text-blue-700 font-extrabold">Export</span>
                   <span className="text-[9px] font-normal text-slate-500 lowercase">Excel & PDF</span>
                 </div>
               </th>

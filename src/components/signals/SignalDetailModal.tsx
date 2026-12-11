@@ -423,10 +423,10 @@ export const SignalDetailModal: React.FC<SignalDetailModalProps> = ({
                       labResult === 'Non conforme' ? 'text-rose-700' : 'text-amber-700'
                     }`}
                   >
-                    <option value="En attente">⏳ En attente de bulletin</option>
-                    <option value="Conforme">✅ Conforme aux spécifications de la Pharmacopée</option>
-                    <option value="Non conforme">❌ Non conforme (Sous-dosage ou contamination)</option>
-                    <option value="Suspect">⚠️ Suspect / Contrefaçon avérée</option>
+                    <option value="En attente">En attente de bulletin</option>
+                    <option value="Conforme">Conforme aux spécifications de la Pharmacopée</option>
+                    <option value="Non conforme">Non conforme (Sous-dosage ou contamination)</option>
+                    <option value="Suspect">Suspect / Contrefaçon avérée</option>
                   </select>
                 </div>
               </div>

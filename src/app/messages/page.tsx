@@ -568,10 +568,10 @@ export default function MessagesPage() {
                   onChange={e => handleSelectThread(e.target.value)}
                   className="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-800 focus:outline-none focus:border-emerald-500"
                 >
-                  <option value="ALL">📢 Tous les agents (Canal Général DLVS)</option>
+                  <option value="ALL">Tous les agents (Canal Général DLVS)</option>
                   {colleagues.map(u => (
                     <option key={u.id} value={u.id}>
-                      👤 {u.full_name} — {u.department}
+                      {u.full_name} — {u.department}
                     </option>
                   ))}
                 </select>

@@ -133,7 +133,7 @@ export const AiAssistantWidget: React.FC = () => {
           ? ` (en retard de ${Math.abs(r.daysDiff)} jour(s), échéance : ${r.dueDate})`
           : ` (échéance dans ${r.daysDiff} jour(s) : ${r.dueDate})`
         : '';
-    const msg = `🔔 Rappel d'instance [${r.category} ${r.code}] : ${r.title}${delayTxt}. Responsable : ${r.ownerName}. Merci de faire le point sur ACTIVIA.`;
+    const msg = `Rappel d'instance [${r.category} ${r.code}] : ${r.title}${delayTxt}. Responsable : ${r.ownerName}. Merci de faire le point sur ACTIVIA.`;
     const targetId = toAll ? 'ALL' : r.ownerId || 'ALL';
     sendChatMessage(targetId, msg, r.link);
     showToast(

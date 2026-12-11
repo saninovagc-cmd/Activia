@@ -285,7 +285,7 @@ export const TaskList: React.FC = () => {
                           Resp: <strong className="text-slate-800">{act.manager_name}</strong>
                         </span>
                         <span className={`shrink-0 ${isOverdue ? 'text-rose-600 font-bold' : 'text-slate-600'}`}>
-                          📅 {act.due_date} {isOverdue && '(Retard)'}
+                          {act.due_date} {isOverdue && '(Retard)'}
                         </span>
                       </div>
 
