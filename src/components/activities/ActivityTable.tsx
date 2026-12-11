@@ -75,9 +75,18 @@ export const ActivityTable: React.FC<ActivityTableProps> = ({
     items: Activity[];
   }
 
+  const normalizeDepartment = (dept: string | undefined, managerId?: string, managerName?: string): string => {
+    if (!dept || dept.toLowerCase().includes('si réglementaire') || dept.toLowerCase().includes('si reglementaire')) {
+      const userMatch = allUsers.find(u => u.id === managerId || u.full_name === managerName);
+      return userMatch?.department || 'Direction (DLVS)';
+    }
+    return dept;
+  };
+
   const groupedActivities: ActivityGroup[] = (() => {
     const map = new Map<string, ActivityGroup>();
     sortedActivities.forEach(a => {
+      const cleanDept = normalizeDepartment(a.department, a.manager_id, a.manager_name);
       if (groupBy === 'personnel') {
         const key = a.manager_name || 'Agent non assigné';
         if (!map.has(key)) {
@@ -85,13 +94,13 @@ export const ActivityTable: React.FC<ActivityTableProps> = ({
           map.set(key, {
             key,
             title: key,
-            subtitle: userMatch?.department || a.department || '',
+            subtitle: userMatch?.department || cleanDept,
             items: [],
           });
         }
         map.get(key)!.items.push(a);
       } else {
-        const key = a.department || 'Service non renseigné';
+        const key = cleanDept;
         if (!map.has(key)) {
           map.set(key, { key, title: key, items: [] });
         }
