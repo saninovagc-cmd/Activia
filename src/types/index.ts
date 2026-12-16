@@ -104,6 +104,7 @@ export interface Activity {
   start_date: string;
   due_date: string;
   completed_at?: string;
+  completion_declared_at?: string;
   associated_folder?: string;
   documents: ActivityDocument[];
   tasks: Task[];

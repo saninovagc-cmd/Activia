@@ -65,6 +65,27 @@ export const evaluateGenericDeadline = (
 
 export const getTodayIsoDate = (): string => new Date().toISOString().split('T')[0];
 
+/**
+ * Retourne la date/heure à laquelle l'agent est venu renseigner ou mettre à jour
+ * la date de réalisation sur la plateforme (distincte de la date réelle de réalisation).
+ */
+export const getCompletionDeclaredAt = (act: Activity): string | null => {
+  if (act.completion_declared_at) return act.completion_declared_at;
+  // Chercher dans les commentaires de traçabilité si rechargé depuis Supabase
+  const traceComment = (act.comments || [])
+    .slice()
+    .reverse()
+    .find(c => typeof c.content === 'string' && c.content.includes('Date de mise à jour sur la plateforme :'));
+  if (traceComment) {
+    const m = traceComment.content.match(/Date de mise à jour sur la plateforme\s*:\s*([0-9]{4}-[0-9]{2}-[0-9]{2}(?:\s+[0-9]{2}:[0-9]{2})?)/);
+    if (m && m[1]) return m[1];
+  }
+  if (act.status === 'termine' && act.updated_at) {
+    return act.updated_at.substring(0, 16);
+  }
+  return null;
+};
+
 export const addDaysToIsoDate = (startIso: string, days: number): string => {
   const base = startIso ? new Date(startIso.substring(0, 10) + 'T00:00:00') : new Date();
   if (isNaN(base.getTime())) return getTodayIsoDate();
@@ -148,7 +169,7 @@ export const evaluateActivityPerformance = (act: Activity): ActivityPerformanceS
       completedOnTime: null,
       completionDelayDays: lateDays,
       proofCount,
-      label: `En retard de ${lateDays}j`,
+      label: `En retard (${lateDays}j — Date de réalisation non mise à jour)`,
       tone: 'rose',
     };
   }

@@ -4,7 +4,7 @@ import { Activity, ActivityStatus, PriorityLevel, Task } from '@/types';
 import { useApp } from '@/context/AppContext';
 import { Badge } from '@/components/ui/Badge';
 import { downloadSampleDocument } from '@/lib/downloadUtils';
-import { evaluateActivityPerformance, getTodayIsoDate, diffDaysIso, canEditActivity } from '@/lib/activityPerformanceUtils';
+import { evaluateActivityPerformance, getTodayIsoDate, diffDaysIso, canEditActivity, getCompletionDeclaredAt } from '@/lib/activityPerformanceUtils';
 import { 
   X, 
   Calendar, 
@@ -72,16 +72,19 @@ export const ActivityDetailModal: React.FC<ActivityDetailModalProps> = ({
 
   const perf = evaluateActivityPerformance(activity);
   const canEdit = canEditActivity(currentUser, activity);
+  const declaredAt = getCompletionDeclaredAt(activity);
 
   const handleConfirmCompletion = (e: React.FormEvent) => {
     e.preventDefault();
     const effectiveDate = completionDate || getTodayIsoDate();
+    const declaredNow = new Date().toISOString().replace('T', ' ').substring(0, 16);
 
-    // 1. Marquer l'activité comme réalisée avec la date effective
+    // 1. Marquer l'activité comme réalisée avec la date effective + horodatage exact de la mise à jour
     updateActivity(activity.id, {
       status: 'termine',
       progress_percentage: 100,
       completed_at: effectiveDate,
+      completion_declared_at: declaredNow,
     });
 
     // 2. Joindre toutes les preuves de réalisation sélectionnées
@@ -95,18 +98,18 @@ export const ActivityDetailModal: React.FC<ActivityDetailModalProps> = ({
       });
     });
 
-    // 3. Tracer un compte-rendu de réalisation dans les commentaires
+    // 3. Tracer un compte-rendu de réalisation dans les commentaires (incluant la date de mise à jour)
     const deltaDays = diffDaysIso(activity.due_date, effectiveDate);
     const delayLabel = deltaDays <= 0 ? 'dans les délais' : `hors délai (+${deltaDays}j)`;
     const proofSummary = completionProofs.length > 0
       ? `${completionProofs.length} preuve(s) jointe(s) : ${completionProofs.map(p => p.name).join(', ')}`
       : 'aucune nouvelle preuve jointe';
-    const fullNote = `Activité déclarée réalisée le ${effectiveDate} (${delayLabel}) — ${proofSummary}.${completionNote.trim() ? `\nNote : ${completionNote.trim()}` : ''}`;
+    const fullNote = `Activité déclarée réalisée le ${effectiveDate} (${delayLabel}) — Date de mise à jour sur la plateforme : ${declaredNow} — ${proofSummary}.${completionNote.trim() ? `\nNote : ${completionNote.trim()}` : ''}`;
     addCommentToActivity(activity.id, fullNote);
 
     showToast(
-      `Activité ${activity.code} déclarée réalisée (${delayLabel}) avec ${completionProofs.length} preuve(s) !`,
-      'success'
+      'success',
+      `Activité ${activity.code} mise à jour : réalisée le ${effectiveDate} (${delayLabel}).`
     );
     setCompletionProofs([]);
     setCompletionNote('');
@@ -167,16 +170,24 @@ export const ActivityDetailModal: React.FC<ActivityDetailModalProps> = ({
             <h2 className="text-lg font-bold text-slate-900 mt-2">{activity.title}</h2>
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            {canEdit && activity.status !== 'termine' && (
+            {canEdit && (
               <button
                 onClick={() => {
-                  setCompletionDate(getTodayIsoDate());
+                  setCompletionDate(
+                    activity.completed_at ? activity.completed_at.substring(0, 10) : getTodayIsoDate()
+                  );
                   setShowCompletePanel(!showCompletePanel);
                 }}
-                className="px-3 py-1.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors flex items-center gap-1.5 shadow-xs cursor-pointer"
+                className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors flex items-center gap-1.5 shadow-xs cursor-pointer ${
+                  activity.status === 'termine'
+                    ? 'text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200'
+                    : 'text-white bg-emerald-600 hover:bg-emerald-700'
+                }`}
               >
                 <CheckCircle2 className="w-3.5 h-3.5" />
-                Déclarer réalisée &amp; Preuves
+                {activity.status === 'termine'
+                  ? 'Modifier date de réalisation'
+                  : 'Saisir date de réalisation & Preuves'}
               </button>
             )}
             {canEdit ? (
@@ -227,6 +238,11 @@ export const ActivityDetailModal: React.FC<ActivityDetailModalProps> = ({
             {activity.completed_at && (
               <span className="text-[11px] opacity-85">
                 • Réalisée le <strong>{activity.completed_at.substring(0, 10)}</strong>
+              </span>
+            )}
+            {declaredAt && (
+              <span className="text-[11px] opacity-80">
+                • Mise à jour effectuée le <strong>{declaredAt}</strong>
               </span>
             )}
           </div>

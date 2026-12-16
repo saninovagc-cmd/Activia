@@ -91,6 +91,7 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
   const [showCollabDropdown, setShowCollabDropdown] = useState(false);
   const [startDate, setStartDate] = useState('');
   const [dueDate, setDueDate] = useState('');
+  const [completedAt, setCompletedAt] = useState('');
   const [delayMode, setDelayMode] = useState<'date' | 'days'>('days');
   const [durationDays, setDurationDays] = useState<number>(7);
   const [associatedFolder, setAssociatedFolder] = useState('');
@@ -152,6 +153,7 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
       setShowCollabDropdown(false);
       setStartDate(activityToEdit.start_date);
       setDueDate(activityToEdit.due_date);
+      setCompletedAt(activityToEdit.completed_at ? activityToEdit.completed_at.substring(0, 10) : '');
       setDurationDays(Math.max(1, diffDaysIso(activityToEdit.start_date, activityToEdit.due_date)));
       setDelayMode('date');
       setAssociatedFolder(activityToEdit.associated_folder || '');
@@ -174,6 +176,7 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
       setStartDate(today);
       setDurationDays(7);
       setDueDate(addDaysToIsoDate(today, 7));
+      setCompletedAt('');
       setDelayMode('days');
       setAssociatedFolder('');
       setHasSubActivities(false);
@@ -251,19 +254,28 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
         : activityType;
 
     if (activityToEdit) {
+      const hasCompletedDate = completedAt.trim().length > 0;
+      const finalStatus: ActivityStatus = hasCompletedDate ? 'termine' : status;
+      const finalProgress = hasCompletedDate ? 100 : progress;
+      const declaredNow = new Date().toISOString().replace('T', ' ').substring(0, 16);
+      const prevCompleted = activityToEdit.completed_at ? activityToEdit.completed_at.substring(0, 10) : '';
+      const completionChanged = hasCompletedDate && completedAt.trim() !== prevCompleted;
+
       updateActivity(activityToEdit.id, {
-        title,
+        title: cleanTitle,
         description,
         activity_type: finalActivityType,
         priority,
-        status,
-        progress_percentage: progress,
+        status: finalStatus,
+        progress_percentage: finalProgress,
         department,
         manager_id: manager.id,
         manager_name: manager.full_name,
         collaborators,
         start_date: startDate,
         due_date: dueDate,
+        completed_at: hasCompletedDate ? completedAt.trim() : undefined,
+        ...(completionChanged ? { completion_declared_at: declaredNow } : {}),
         associated_folder: associatedFolder,
       });
       validDraftSubs.forEach(s => {
@@ -810,6 +822,52 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
               />
             </div>
           </div>
+
+          {/* Date réelle de réalisation (modifiable même si l'activité est déjà passée en retard) */}
+          {activityToEdit && (
+            <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-2">
+              <label className="block text-xs font-bold text-emerald-900">
+                Date effective de réalisation (optionnel — bascule automatiquement le statut en « Terminé »)
+              </label>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="date"
+                  value={completedAt}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setCompletedAt(val);
+                    if (val) {
+                      setStatus('termine');
+                      setProgress(100);
+                    }
+                  }}
+                  className="px-3 py-1.5 bg-white border border-emerald-300 rounded-lg text-slate-900 font-semibold"
+                />
+                {completedAt && (
+                  <button
+                    type="button"
+                    onClick={() => setCompletedAt('')}
+                    className="px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg cursor-pointer"
+                  >
+                    Effacer la date
+                  </button>
+                )}
+              </div>
+              {completedAt && dueDate && (
+                <p className="text-[11px] font-semibold">
+                  {diffDaysIso(dueDate, completedAt) <= 0 ? (
+                    <span className="text-emerald-700">
+                      Statut recalculé : Réalisée dans les délais (échéance : {dueDate}). La date du jour sera enregistrée comme date de mise à jour.
+                    </span>
+                  ) : (
+                    <span className="text-amber-700">
+                      Statut recalculé : Réalisée hors délai (+{diffDaysIso(dueDate, completedAt)}j). La date du jour sera enregistrée comme date de mise à jour.
+                    </span>
+                  )}
+                </p>
+              )}
+            </div>
+          )}
 
           {/* Délai d'exécution : Date limite OU Nombre de jours */}
           <div className="p-4 rounded-xl bg-blue-50/60 border border-blue-200/80 space-y-3">

@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { Activity } from '@/types';
 import { Badge } from '@/components/ui/Badge';
-import { evaluateActivityPerformance, canEditActivity } from '@/lib/activityPerformanceUtils';
+import { evaluateActivityPerformance, canEditActivity, getCompletionDeclaredAt } from '@/lib/activityPerformanceUtils';
 import { 
   Eye, 
   Edit3, 
@@ -522,7 +522,7 @@ export const ActivityTable: React.FC<ActivityTableProps> = ({
                             </div>
                             <div className="mt-1 flex flex-wrap items-center gap-1">
                               <span
-                                className={`inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                                className={`inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded leading-tight ${
                                   perf.tone === 'rose'
                                     ? 'bg-rose-50 text-rose-700 border border-rose-200'
                                     : perf.tone === 'amber'
@@ -532,10 +532,10 @@ export const ActivityTable: React.FC<ActivityTableProps> = ({
                                     : 'bg-slate-100 text-slate-600'
                                 }`}
                               >
-                                {perf.tone === 'rose' && <AlertTriangle className="w-2.5 h-2.5" />}
-                                {perf.tone === 'amber' && <Clock className="w-2.5 h-2.5" />}
-                                {perf.tone === 'emerald' && <CheckCircle2 className="w-2.5 h-2.5" />}
-                                {perf.label}
+                                {perf.tone === 'rose' && <AlertTriangle className="w-2.5 h-2.5 shrink-0" />}
+                                {perf.tone === 'amber' && <Clock className="w-2.5 h-2.5 shrink-0" />}
+                                {perf.tone === 'emerald' && <CheckCircle2 className="w-2.5 h-2.5 shrink-0" />}
+                                <span>{perf.label}</span>
                               </span>
                               {perf.proofCount > 0 && (
                                 <span className="inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">
@@ -544,6 +544,23 @@ export const ActivityTable: React.FC<ActivityTableProps> = ({
                                 </span>
                               )}
                             </div>
+                            {perf.isCompleted && (
+                              <div className="mt-1 space-y-0.5 text-[10px] text-slate-500">
+                                {act.completed_at && (
+                                  <div>
+                                    Réalisée le : <strong className="text-slate-700">{act.completed_at.substring(0, 10)}</strong>
+                                  </div>
+                                )}
+                                {(() => {
+                                  const decl = getCompletionDeclaredAt(act);
+                                  return decl ? (
+                                    <div>
+                                      Mis à jour le : <strong className="text-slate-600">{decl.substring(0, 10)}</strong>
+                                    </div>
+                                  ) : null;
+                                })()}
+                              </div>
+                            )}
                           </td>
 
                           {/* Actions */}
