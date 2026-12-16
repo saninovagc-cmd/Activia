@@ -351,8 +351,8 @@ export const ActivityTable: React.FC<ActivityTableProps> = ({
           ========================================================================= */}
       <div className="hidden lg:block w-full max-w-full">
         <table className="w-full text-xs text-left text-slate-800 table-fixed border-collapse">
-          <thead className="bg-slate-50 text-slate-600 uppercase tracking-wider border-b border-slate-200 text-[11px]">
-            <tr>
+          <thead className="bg-slate-100/90 text-slate-700 uppercase tracking-wider border-b-2 border-slate-300/80 text-[11px]">
+            <tr className="divide-x divide-slate-200/90">
               <th 
                 onClick={() => handleSort('code')}
                 className="py-3 px-2.5 font-bold cursor-pointer hover:text-slate-900 transition-colors w-[15%] text-center"
@@ -398,7 +398,7 @@ export const ActivityTable: React.FC<ActivityTableProps> = ({
             </tr>
           </thead>
 
-          <tbody>
+          <tbody className="divide-y divide-slate-200">
             {sortedActivities.length === 0 ? (
               <tr>
                 <td colSpan={totalCols} className="py-12 text-center text-slate-400 text-sm">
@@ -411,7 +411,7 @@ export const ActivityTable: React.FC<ActivityTableProps> = ({
                 const doneCount = group.items.filter(a => a.status === 'termine').length;
                 return (
                   <React.Fragment key={group.key}>
-                    <tr className="table-group-row">
+                    <tr className="table-group-row border-y border-slate-700/80">
                       <td colSpan={totalCols} className="py-2.5 px-3">
                         <div className="flex items-center justify-between gap-3">
                           <div className="flex items-center gap-2.5 min-w-0">
@@ -447,7 +447,7 @@ export const ActivityTable: React.FC<ActivityTableProps> = ({
                       return (
                         <tr
                           key={act.id}
-                          className="hover:bg-blue-50/40 transition-colors cursor-pointer group"
+                          className="divide-x divide-slate-200/75 even:bg-slate-50/50 hover:bg-blue-50/50 transition-colors cursor-pointer group"
                           onClick={() => onSelect(act)}
                         >
                           {/* Code */}

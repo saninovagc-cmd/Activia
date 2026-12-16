@@ -334,20 +334,20 @@ export const TaskList: React.FC = () => {
 
           {/* Desktop (>= 1024px) : Tableau fluide avec overflow-x-auto pour ne JAMAIS couper de donnees */}
           <div className="hidden lg:block w-full max-w-full overflow-x-auto">
-            <table className="w-full text-xs text-left text-slate-700 min-w-[720px] lg:min-w-0">
+            <table className="w-full text-xs text-left text-slate-700 min-w-[720px] lg:min-w-0 border-collapse">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50/50">
-                  <th className="py-2.5 px-3 whitespace-nowrap">Code</th>
-                  <th className="py-2.5 px-3">Activité Programmée & Service</th>
-                  <th className="py-2.5 px-3 whitespace-nowrap">Responsable</th>
-                  <th className="py-2.5 px-2.5 whitespace-nowrap">Priorité</th>
-                  <th className="py-2.5 px-2.5 whitespace-nowrap">Statut</th>
-                  <th className="py-2.5 px-3 text-center whitespace-nowrap">Avancement</th>
-                  <th className="py-2.5 px-3 whitespace-nowrap">Échéance</th>
-                  <th className="py-2.5 px-3 text-right whitespace-nowrap">Actions</th>
+                <tr className="border-b-2 border-slate-300/80 bg-slate-100/90 text-slate-700 uppercase tracking-wider text-[11px] divide-x divide-slate-200/90">
+                  <th className="py-3 px-3 whitespace-nowrap font-bold">Code</th>
+                  <th className="py-3 px-3 font-bold">Activité Programmée & Service</th>
+                  <th className="py-3 px-3 whitespace-nowrap font-bold">Responsable</th>
+                  <th className="py-3 px-2.5 whitespace-nowrap font-bold">Priorité</th>
+                  <th className="py-3 px-2.5 whitespace-nowrap font-bold">Statut</th>
+                  <th className="py-3 px-3 text-center whitespace-nowrap font-bold">Avancement</th>
+                  <th className="py-3 px-3 whitespace-nowrap font-bold">Échéance</th>
+                  <th className="py-3 px-3 text-right whitespace-nowrap font-bold">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-200">
                 {filteredActivities.length === 0 ? (
                   <tr>
                     <td colSpan={8} className="py-12 text-center text-slate-400 text-xs">
@@ -361,7 +361,7 @@ export const TaskList: React.FC = () => {
                     return (
                       <tr 
                         key={act.id} 
-                        className="hover:bg-blue-50/40 transition-colors cursor-pointer group"
+                        className="divide-x divide-slate-200/75 even:bg-slate-50/50 hover:bg-blue-50/50 transition-colors cursor-pointer group"
                         onClick={() => setExecutingActivity(act)}
                       >
                         {/* Code */}
@@ -549,19 +549,19 @@ export const TaskList: React.FC = () => {
 
           {/* Desktop (>= 1024px) : Tableau fluide avec overflow-x-auto */}
           <div className="hidden lg:block w-full max-w-full overflow-x-auto">
-            <table className="w-full text-xs text-left text-slate-700 min-w-[680px] lg:min-w-0">
+            <table className="w-full text-xs text-left text-slate-700 min-w-[680px] lg:min-w-0 border-collapse">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50/50">
-                  <th className="py-2.5 px-3 text-center w-12">Fait</th>
-                  <th className="py-2.5 px-3">Tâche</th>
-                  <th className="py-2.5 px-3">Activité rattachée</th>
-                  <th className="py-2.5 px-3">Responsable</th>
-                  <th className="py-2.5 px-3">Priorité</th>
-                  <th className="py-2.5 px-3">Échéance</th>
-                  <th className="py-2.5 px-3 text-center">Statut</th>
+                <tr className="border-b-2 border-slate-300/80 bg-slate-100/90 text-slate-700 uppercase tracking-wider text-[11px] divide-x divide-slate-200/90">
+                  <th className="py-3 px-3 text-center w-12 font-bold">Fait</th>
+                  <th className="py-3 px-3 font-bold">Tâche</th>
+                  <th className="py-3 px-3 font-bold">Activité rattachée</th>
+                  <th className="py-3 px-3 font-bold">Responsable</th>
+                  <th className="py-3 px-3 font-bold">Priorité</th>
+                  <th className="py-3 px-3 font-bold">Échéance</th>
+                  <th className="py-3 px-3 text-center font-bold">Statut</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-200">
                 {filteredTasks.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="py-12 text-center text-slate-400 text-xs">
@@ -572,7 +572,7 @@ export const TaskList: React.FC = () => {
                   filteredTasks.map((task) => {
                     const isOverdue = task.status === 'en_retard' || (task.status !== 'termine' && new Date(task.due_date).getTime() < Date.now());
                     return (
-                      <tr key={task.id} className="hover:bg-slate-50/60 transition-colors">
+                      <tr key={task.id} className="divide-x divide-slate-200/75 even:bg-slate-50/50 hover:bg-blue-50/40 transition-colors">
                         <td className="py-2.5 px-3 text-center">
                           <button
                             onClick={() => {
