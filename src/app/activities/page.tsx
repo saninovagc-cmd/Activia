@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, Suspense } from 'react';
+import React, { useState, useMemo, useEffect, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { ActivityTable } from '@/components/activities/ActivityTable';
@@ -36,6 +36,55 @@ function ActivitiesContent() {
   const initialSearch = searchParams.get('search') || '';
 
   const { currentUser, activities, allUsers, sendChatMessage, showToast } = useApp();
+
+  const isDirector = currentUser.role === 'admin' || Boolean(currentUser.is_hidden);
+  const isChefService = currentUser.role === 'chef_service';
+
+  // Périmètre d'affichage : par défaut, tout personnel (sauf la Directrice) voit d'abord uniquement son service
+  const [serviceScope, setServiceScope] = useState<'my_service' | 'other_services'>('my_service');
+
+  useEffect(() => {
+    setServiceScope('my_service');
+  }, [currentUser.id]);
+
+  const matchesUserService = (dept?: string): boolean => {
+    const myDept = (currentUser.department || '').toLowerCase();
+    const d = (dept || '').toLowerCase();
+    if (!myDept || !d) return false;
+    if (d === myDept) return true;
+    if (myDept.includes('svps') || myDept.includes('vigilance')) return d.includes('svps') || d.includes('vigilance');
+    if (myDept.includes('ssmur') || myDept.includes('surveillance') || myDept.includes('marché')) return d.includes('ssmur') || d.includes('surveillance') || d.includes('marché');
+    if (myDept.includes('licences') || myDept.includes('(sl)')) return d.includes('licences') || d.includes('(sl)');
+    if (myDept.includes('dlvs') || myDept.includes('direction')) return d.includes('dlvs') || d.includes('direction');
+    return false;
+  };
+
+  const isActivityInMyService = (act: Activity): boolean => {
+    if (matchesUserService(act.department)) return true;
+    // Inclure également les activités où l'agent est directement responsable ou impliqué
+    if (act.manager_id === currentUser.id) return true;
+    if ((act.collaborators || []).some(c => c.id === currentUser.id)) return true;
+    return false;
+  };
+
+  const myServiceActivitiesCount = useMemo(
+    () => activities.filter(isActivityInMyService).length,
+    [activities, currentUser.id, currentUser.department]
+  );
+
+  const otherServicesActivitiesCount = useMemo(
+    () => activities.filter(a => !isActivityInMyService(a)).length,
+    [activities, currentUser.id, currentUser.department]
+  );
+
+  // Activités visibles selon le périmètre (Directrice = tout ; Personnel = son service par défaut, ou autres services sur clic)
+  const scopedActivities = useMemo(() => {
+    if (isDirector) return activities;
+    if (serviceScope === 'my_service') {
+      return activities.filter(isActivityInMyService);
+    }
+    return activities.filter(a => !isActivityInMyService(a));
+  }, [activities, isDirector, serviceScope, currentUser.id, currentUser.department]);
 
   const [viewMode, setViewMode] = useState<'table' | 'kanban' | 'calendar'>('table');
   const [search, setSearch] = useState(initialSearch);
@@ -85,7 +134,7 @@ function ActivitiesContent() {
 
   // Filtering
   const filteredActivities = useMemo(() => {
-    return activities.filter((act) => {
+    return scopedActivities.filter((act) => {
       if (selectedStatus !== 'all') {
         if (selectedStatus === 'en_retard') {
           if (!evaluateActivityPerformance(act).isOverdue) return false;
@@ -124,7 +173,7 @@ function ActivitiesContent() {
 
       return true;
     });
-  }, [activities, selectedStatus, selectedPriority, selectedType, selectedDept, selectedManager, search, yearFilter, monthFilter, dateFilter]);
+  }, [scopedActivities, selectedStatus, selectedPriority, selectedType, selectedDept, selectedManager, search, yearFilter, monthFilter, dateFilter]);
 
   const resetFilters = () => {
     setSearch('');
@@ -164,9 +213,9 @@ function ActivitiesContent() {
     ]
   });
 
-  // Indicateurs de performance & détection automatique des retards
+  // Indicateurs de performance & détection automatique des retards (alignés sur le périmètre affiché)
   const perfStats = useMemo(() => {
-    const evaluated = activities.map(a => ({ act: a, perf: evaluateActivityPerformance(a) }));
+    const evaluated = scopedActivities.map(a => ({ act: a, perf: evaluateActivityPerformance(a) }));
     const overdueList = evaluated.filter(e => e.perf.isOverdue);
     const dueSoonList = evaluated.filter(e => e.perf.isDueSoon);
     const completedList = evaluated.filter(e => e.perf.isCompleted);
@@ -181,21 +230,9 @@ function ActivitiesContent() {
       withProofs,
       onTimeRate,
     };
-  }, [activities]);
+  }, [scopedActivities]);
 
-  const isDirector = currentUser.role === 'admin' || Boolean(currentUser.is_hidden);
-  const isChefService = currentUser.role === 'chef_service';
-
-  const matchesChefService = (dept?: string): boolean => {
-    const myDept = (currentUser.department || '').toLowerCase();
-    const d = (dept || '').toLowerCase();
-    if (!myDept || !d) return false;
-    if (d === myDept) return true;
-    if (myDept.includes('svps') || myDept.includes('vigilance')) return d.includes('svps') || d.includes('vigilance');
-    if (myDept.includes('ssmur') || myDept.includes('surveillance')) return d.includes('ssmur') || d.includes('surveillance');
-    if (myDept.includes('licences') || myDept.includes('(sl)')) return d.includes('licences') || d.includes('(sl)');
-    return false;
-  };
+  const matchesChefService = matchesUserService;
 
   const handleAlertOverdueViaChat = () => {
     if (!isDirector && !isChefService) return;
@@ -288,6 +325,67 @@ function ActivitiesContent() {
             </button>
           </div>
         </div>
+
+        {/* Sélecteur de périmètre pour le personnel (hors Directrice qui voit tout par défaut) */}
+        {!isDirector && (
+          <div className="bg-white p-2.5 rounded-xl border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setServiceScope('my_service');
+                  setSelectedDept('all');
+                }}
+                className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-2 ${
+                  serviceScope === 'my_service'
+                    ? 'bg-emerald-700 text-white shadow-xs'
+                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                }`}
+              >
+                <span>Activités de mon service ({currentUser.department || 'Mon service'})</span>
+                <span
+                  className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${
+                    serviceScope === 'my_service'
+                      ? 'bg-white/20 text-white'
+                      : 'bg-white text-slate-700'
+                  }`}
+                >
+                  {myServiceActivitiesCount}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setServiceScope('other_services');
+                  setSelectedDept('all');
+                }}
+                className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-2 ${
+                  serviceScope === 'other_services'
+                    ? 'bg-blue-700 text-white shadow-xs'
+                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                }`}
+              >
+                <span>Voir les activités des autres services</span>
+                <span
+                  className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${
+                    serviceScope === 'other_services'
+                      ? 'bg-white/20 text-white'
+                      : 'bg-white text-slate-700'
+                  }`}
+                >
+                  {otherServicesActivitiesCount}
+                </span>
+              </button>
+            </div>
+
+            <span className="text-[11px] text-slate-500 font-medium px-1">
+              {serviceScope === 'my_service'
+                ? 'Affichage prioritaire sur votre service'
+                : 'Consultation des activités des autres services de la DLVS'}
+            </span>
+          </div>
+        )}
 
         {/* Bandeau Suivi de Performance & Alertes Automatiques de Délais */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -438,18 +536,33 @@ function ActivitiesContent() {
               </select>
             </div>
 
-            {/* Filter Service (DLVS, SL, SSMUR, SVPS) */}
+            {/* Filter Service (DLVS, SL, SVPS, SSMUR) */}
             <div>
               <select
                 value={selectedDept}
                 onChange={(e) => setSelectedDept(e.target.value)}
-                className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg font-medium text-slate-800"
+                disabled={!isDirector && serviceScope === 'my_service'}
+                className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg font-medium text-slate-800 disabled:opacity-60 disabled:cursor-not-allowed"
               >
-                <option value="all">Tous les services</option>
-                <option value="Direction (DLVS)">Direction (DLVS)</option>
-                <option value="Service des Licences (SL)">Service des Licences (SL)</option>
-                <option value="Service de la Vigilance des Produits de Santé (SVPS)">Service Vigilance Produits (SVPS)</option>
-                <option value="Service de la Surveillance du Marché (SSMUR)">Service Surveillance Marché (SSMUR)</option>
+                <option value="all">
+                  {!isDirector && serviceScope === 'my_service'
+                    ? currentUser.department || 'Mon service'
+                    : !isDirector && serviceScope === 'other_services'
+                    ? 'Tous les autres services'
+                    : 'Tous les services'}
+                </option>
+                {(isDirector || !matchesUserService('Direction (DLVS)')) && (
+                  <option value="Direction (DLVS)">Direction (DLVS)</option>
+                )}
+                {(isDirector || !matchesUserService('Service des Licences (SL)')) && (
+                  <option value="Service des Licences (SL)">Service des Licences (SL)</option>
+                )}
+                {(isDirector || !matchesUserService('Service de la Vigilance des Produits de Santé (SVPS)')) && (
+                  <option value="Service de la Vigilance des Produits de Santé (SVPS)">Service Vigilance Produits (SVPS)</option>
+                )}
+                {(isDirector || !matchesUserService('Service de la Surveillance du Marché (SSMUR)')) && (
+                  <option value="Service de la Surveillance du Marché (SSMUR)">Service Surveillance Marché (SSMUR)</option>
+                )}
               </select>
             </div>
           </div>
