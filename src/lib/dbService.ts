@@ -83,6 +83,7 @@ export interface DatabasePayload {
   notifications?: NotificationItem[];
   chatMessages?: ChatMessage[];
   profiles?: UserProfile[];
+  profileOverrides?: Record<string, Partial<UserProfile>>;
 }
 
 export const parseChatFromNotifRow = (n: any): ChatMessage | null => {
@@ -427,8 +428,33 @@ export const loadAllDataFromDatabase = async (): Promise<{ success: boolean; dat
       .filter((m: ChatMessage | null): m is ChatMessage => m !== null)
       .reverse();
 
+    // Extraire les mises à jour de profils utilisateurs (le plus récent en premier car trié par created_at desc)
+    const profileOverrides: Record<string, Partial<UserProfile>> = {};
+    rawNotifs.forEach((n: any) => {
+      if (n.type !== 'profile_sync') return;
+      const targetId =
+        (typeof n.title === 'string' && n.title.startsWith('PROFILE_JSON:')
+          ? n.title.slice('PROFILE_JSON:'.length).trim()
+          : '') ||
+        n.user_id ||
+        '';
+      if (!targetId || profileOverrides[targetId]) return;
+      try {
+        const parsed = JSON.parse(n.message || '{}');
+        if (parsed && typeof parsed === 'object') {
+          profileOverrides[targetId] = {
+            ...(parsed.full_name ? { full_name: String(parsed.full_name) } : {}),
+            ...(parsed.title !== undefined ? { title: String(parsed.title) } : {}),
+            ...(parsed.post !== undefined ? { post: String(parsed.post) } : {}),
+            ...(parsed.email ? { email: String(parsed.email) } : {}),
+            ...(parsed.phone !== undefined ? { phone: String(parsed.phone) } : {}),
+          };
+        }
+      } catch {}
+    });
+
     const notifications: NotificationItem[] = rawNotifs
-      .filter((n: any) => n.type !== 'chat_all' && n.type !== 'chat_dm')
+      .filter((n: any) => n.type !== 'chat_all' && n.type !== 'chat_dm' && n.type !== 'profile_sync')
       .map((n: any) => ({
         id: n.id,
         user_id: n.user_id || '',
@@ -455,6 +481,7 @@ export const loadAllDataFromDatabase = async (): Promise<{ success: boolean; dat
         auditLogs,
         notifications,
         chatMessages,
+        profileOverrides,
       },
     };
   } catch (err: unknown) {
@@ -1451,6 +1478,67 @@ export const dbMarkChatMessagesRead = async (ids: string[]): Promise<boolean> =>
     const { error } = await supabase.from('notifications').update({ is_read: true }).in('id', ids);
     return !error;
   } catch {
+    return false;
+  }
+};
+
+// Persistance des modifications de profil utilisateur sur Supabase (synchronisé multi-sessions)
+export const dbSaveProfileOverride = async (
+  userId: string,
+  updates: Partial<UserProfile>
+): Promise<boolean> => {
+  if (!isSupabaseConfigured()) return false;
+  try {
+    const normalizedId = normalizeUserId(userId) || userId;
+    const payload = {
+      id: generateUuid(),
+      user_id: normalizeUserId(userId),
+      title: `PROFILE_JSON:${normalizedId}`,
+      message: JSON.stringify({
+        ...(updates.full_name !== undefined ? { full_name: updates.full_name } : {}),
+        ...(updates.title !== undefined ? { title: updates.title } : {}),
+        ...(updates.post !== undefined ? { post: updates.post } : {}),
+        ...(updates.email !== undefined ? { email: updates.email } : {}),
+        ...(updates.phone !== undefined ? { phone: updates.phone } : {}),
+        updated_at: new Date().toISOString(),
+      }),
+      type: 'profile_sync',
+      link: null,
+      is_read: true,
+    };
+    const { error } = await supabase.from('notifications').insert(payload);
+    if (error) {
+      console.warn('Erreur dbSaveProfileOverride Supabase:', error.message);
+      return false;
+    }
+    return true;
+  } catch (e) {
+    console.warn('Exception dbSaveProfileOverride:', e);
+    return false;
+  }
+};
+
+// Propagation du changement de nom d'un agent dans toutes les tables Supabase liées par manager_id / assignee_id
+export const dbCascadeUserNameUpdate = async (
+  userId: string,
+  newFullName: string
+): Promise<boolean> => {
+  if (!isSupabaseConfigured() || !newFullName.trim()) return false;
+  const normalizedId = normalizeUserId(userId);
+  if (!normalizedId) return false;
+  try {
+    await Promise.allSettled([
+      supabase.from('activities').update({ manager_name: newFullName }).eq('manager_id', normalizedId),
+      supabase.from('tasks').update({ assignee_name: newFullName }).eq('assignee_id', normalizedId),
+      supabase.from('incoming_mails').update({ manager_name: newFullName }).eq('manager_id', normalizedId),
+      supabase.from('outgoing_mails').update({ manager_name: newFullName }).eq('manager_id', normalizedId),
+      supabase.from('folders').update({ manager_name: newFullName }).eq('manager_id', normalizedId),
+      supabase.from('signals').update({ manager_name: newFullName }).eq('manager_id', normalizedId),
+      supabase.from('documents').update({ uploaded_by_name: newFullName }).eq('uploaded_by', normalizedId),
+    ]);
+    return true;
+  } catch (e) {
+    console.warn('Exception dbCascadeUserNameUpdate:', e);
     return false;
   }
 };

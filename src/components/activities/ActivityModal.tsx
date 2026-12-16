@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Activity, ActivityStatus, ActivityType, PriorityLevel, Task } from '@/types';
 import { useApp } from '@/context/AppContext';
 import { addDaysToIsoDate, diffDaysIso } from '@/lib/activityPerformanceUtils';
@@ -28,12 +28,54 @@ interface ActivityModalProps {
   activityToEdit?: Activity | null;
 }
 
+const CUSTOM_TITLES_STORAGE_KEY = 'activia_custom_activity_titles';
+
+const loadStoredCustomTitles = (): string[] => {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(CUSTOM_TITLES_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((t): t is string => typeof t === 'string' && t.trim().length > 0) : [];
+  } catch {
+    return [];
+  }
+};
+
+const persistCustomTitle = (rawTitle: string): string[] => {
+  const clean = rawTitle.trim();
+  if (!clean || findCatalogActivity(clean)) return loadStoredCustomTitles();
+  const existing = loadStoredCustomTitles();
+  const exists = existing.some(t => t.trim().toLowerCase() === clean.toLowerCase());
+  const next = exists ? existing : [...existing, clean];
+  try {
+    localStorage.setItem(CUSTOM_TITLES_STORAGE_KEY, JSON.stringify(next));
+  } catch {}
+  return next;
+};
+
 export const ActivityModal: React.FC<ActivityModalProps> = ({
   isOpen,
   onClose,
   activityToEdit,
 }) => {
-  const { allUsers, currentUser, addActivity, updateActivity, addTask } = useApp();
+  const { allUsers, currentUser, activities, addActivity, updateActivity, addTask } = useApp();
+  const [savedCustomTitles, setSavedCustomTitles] = useState<string[]>([]);
+
+  // Liste dynamique des activités personnalisées déjà saisies via "Autre" (locales + base Supabase)
+  const customActivityTitles = useMemo(() => {
+    const map = new Map<string, string>();
+    const addCandidate = (raw?: string) => {
+      const clean = (raw || '').trim();
+      if (!clean) return;
+      if (findCatalogActivity(clean)) return;
+      const key = clean.toLowerCase();
+      if (!map.has(key)) map.set(key, clean);
+    };
+    savedCustomTitles.forEach(addCandidate);
+    activities.forEach(a => addCandidate(a.title));
+    return Array.from(map.values()).sort((a, b) => a.localeCompare(b, 'fr'));
+  }, [savedCustomTitles, activities]);
 
   const [selectedCatalogTitle, setSelectedCatalogTitle] = useState('');
   const [title, setTitle] = useState('');
@@ -78,9 +120,19 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
   ];
 
   useEffect(() => {
+    if (isOpen) {
+      setSavedCustomTitles(loadStoredCustomTitles());
+    }
     if (activityToEdit) {
       const match = findCatalogActivity(activityToEdit.title);
-      setSelectedCatalogTitle(match ? match.title : OTHER_ACTIVITY_VALUE);
+      if (match) {
+        setSelectedCatalogTitle(match.title);
+      } else {
+        const customMatch = customActivityTitles.find(
+          t => t.trim().toLowerCase() === activityToEdit.title.trim().toLowerCase()
+        );
+        setSelectedCatalogTitle(customMatch || OTHER_ACTIVITY_VALUE);
+      }
       setTitle(activityToEdit.title);
       setDescription(activityToEdit.description);
       const isKnownType = activityTypes.includes(activityToEdit.activity_type);
@@ -172,7 +224,13 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim()) return;
+    const cleanTitle = title.trim();
+    if (!cleanTitle) return;
+
+    // Enregistrer automatiquement toute nouvelle activité saisie via "Autre" pour la proposer dans la liste déroulante
+    if (!findCatalogActivity(cleanTitle)) {
+      setSavedCustomTitles(persistCustomTitle(cleanTitle));
+    }
 
     const manager = allUsers.find(u => u.id === managerId) || currentUser;
     const collaborators = collaboratorIds
@@ -317,6 +375,15 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
                     ))}
                   </optgroup>
                 ))}
+                {customActivityTitles.length > 0 && (
+                  <optgroup label="── Activités ajoutées par le personnel ──">
+                    {customActivityTitles.map((customTitle) => (
+                      <option key={customTitle} value={customTitle}>
+                        {customTitle}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
                 <optgroup label="── Autre activité ──">
                   <option value={OTHER_ACTIVITY_VALUE}>Autre (saisir un intitulé personnalisé)</option>
                 </optgroup>

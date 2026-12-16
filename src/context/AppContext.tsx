@@ -83,6 +83,8 @@ import {
   dbSaveChatMessage,
   dbLoadChatMessages,
   dbMarkChatMessagesRead,
+  dbSaveProfileOverride,
+  dbCascadeUserNameUpdate,
   ensureUuid,
   generateUuid,
   USER_ID_MAP
@@ -313,8 +315,57 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const applyRemoteSyncData = (data: NonNullable<Awaited<ReturnType<typeof loadAllDataFromDatabase>>['data']>) => {
+    // Appliquer d'abord les mises à jour de profils persistées sur Supabase
+    const overrides = data.profileOverrides || {};
+    if (Object.keys(overrides).length > 0) {
+      setAllUsers(prev => {
+        const updated = prev.map(u => {
+          const ov = overrides[u.id];
+          if (!ov) return u;
+          return {
+            ...u,
+            full_name: ov.full_name || u.full_name,
+            title: ov.title !== undefined ? ov.title : u.title,
+            post: ov.post !== undefined ? ov.post : u.post,
+            email: ov.email || u.email,
+            phone: ov.phone !== undefined ? ov.phone : u.phone,
+          };
+        });
+        try { localStorage.setItem('activia_users', JSON.stringify(updated)); } catch {}
+        return updated;
+      });
+      setCurrentUser(prev => {
+        const ov = overrides[prev.id];
+        if (!ov) return prev;
+        const updated = {
+          ...prev,
+          full_name: ov.full_name || prev.full_name,
+          title: ov.title !== undefined ? ov.title : prev.title,
+          post: ov.post !== undefined ? ov.post : prev.post,
+          email: ov.email || prev.email,
+          phone: ov.phone !== undefined ? ov.phone : prev.phone,
+        };
+        try { localStorage.setItem('activia_current_user', JSON.stringify(updated)); } catch {}
+        return updated;
+      });
+    }
+
     if (data.activities) {
-      mergeRemoteActivities(data.activities);
+      const normalizedActivities = Object.keys(overrides).length > 0
+        ? data.activities.map(act => {
+            const ov = overrides[act.manager_id];
+            const updatedTasks = (act.tasks || []).map(t => {
+              const tov = overrides[t.assignee_id];
+              return tov?.full_name ? { ...t, assignee_name: tov.full_name } : t;
+            });
+            return {
+              ...act,
+              manager_name: ov?.full_name || act.manager_name,
+              tasks: updatedTasks,
+            };
+          })
+        : data.activities;
+      mergeRemoteActivities(normalizedActivities);
     }
     mergeDataset('activia_incoming_mails', INITIAL_INCOMING_MAILS, data.incomingMails || [], m => m.register_number, setIncomingMails, m => { dbSaveIncomingMailUnique(m); });
     mergeDataset('activia_outgoing_mails', INITIAL_OUTGOING_MAILS, data.outgoingMails || [], m => m.mail_number, setOutgoingMails, m => { dbSaveOutgoingMailUnique(m); });
@@ -470,12 +521,39 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           const parsed = JSON.parse(storedUsers);
           if (Array.isArray(parsed) && parsed.length > 0) {
             // Migrer les anciens identifiants 'usr-00X' vers les UUIDs officiels Supabase
+            // tout en PRÉSERVANT les modifications de profil (nom, titre, poste, email, téléphone, mot de passe)
             const migrated = parsed.map((u: UserProfile) => {
               const matchedId = USER_ID_MAP[u.id] || u.id;
-              const official = INITIAL_USERS.find(iu => iu.id === matchedId || iu.email === u.email);
-              return official || { ...u, id: matchedId };
+              const official = INITIAL_USERS.find(
+                iu => iu.id === matchedId || (u.username && iu.username?.toLowerCase() === u.username.toLowerCase()) || iu.email === u.email
+              );
+              if (!official) return { ...u, id: matchedId };
+              return {
+                ...official,
+                id: official.id,
+                full_name: u.full_name?.trim() ? u.full_name.trim() : official.full_name,
+                title: u.title !== undefined ? u.title : official.title,
+                post: u.post !== undefined ? u.post : official.post,
+                email: u.email?.trim() ? u.email.trim() : official.email,
+                phone: u.phone !== undefined ? u.phone : official.phone,
+                password: u.password || official.password,
+              };
             });
-            const cleanMigrated = migrated.filter((u: UserProfile) => !u.is_hidden && u.username?.toLowerCase() !== 'saninovagc');
+            // Ajouter tout utilisateur officiel absent du cache local et dédupliquer par id
+            const seenIds = new Set<string>();
+            const deduped: UserProfile[] = [];
+            migrated.forEach((u: UserProfile) => {
+              if (!u.id || seenIds.has(u.id)) return;
+              seenIds.add(u.id);
+              deduped.push(u);
+            });
+            INITIAL_USERS.forEach((iu: UserProfile) => {
+              if (!seenIds.has(iu.id) && !iu.is_hidden) {
+                seenIds.add(iu.id);
+                deduped.push(iu);
+              }
+            });
+            const cleanMigrated = deduped.filter((u: UserProfile) => !u.is_hidden && u.username?.toLowerCase() !== 'saninovagc');
             currentUsersList = cleanMigrated;
             setAllUsers(cleanMigrated);
           }
@@ -496,7 +574,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             setCurrentUser({ ...SUPER_ADMIN_USER, password: storedSuperPass });
           } else {
             const matchedId = USER_ID_MAP[parsed.id] || parsed.id;
-            const match = currentUsersList.find((u: UserProfile) => u.id === matchedId || u.email === parsed.email);
+            const match = currentUsersList.find(
+              (u: UserProfile) =>
+                u.id === matchedId ||
+                (parsed.username && u.username?.toLowerCase() === parsed.username.toLowerCase()) ||
+                u.email === parsed.email
+            );
             if (match) setCurrentUser(match);
           }
         } catch {}
@@ -921,35 +1004,143 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const updateUserProfile = (userId: string, updates: Partial<UserProfile>): boolean => {
-    let targetUserName = '';
-    setAllUsers(prev => prev.map(u => {
-      if (u.id === userId) {
-        targetUserName = updates.full_name || u.full_name;
-        const updated = { ...u, ...updates };
-        return updated;
-      }
-      return u;
-    }));
+    const cleanUpdates: Partial<UserProfile> = {
+      ...updates,
+      ...(updates.full_name !== undefined ? { full_name: updates.full_name.trim() } : {}),
+      ...(updates.title !== undefined ? { title: updates.title.trim() } : {}),
+      ...(updates.post !== undefined ? { post: updates.post.trim() } : {}),
+      ...(updates.email !== undefined ? { email: updates.email.trim() } : {}),
+      ...(updates.phone !== undefined ? { phone: updates.phone.trim() } : {}),
+    };
+
+    const existingUser = allUsers.find(u => u.id === userId) || (currentUser?.id === userId ? currentUser : undefined);
+    const oldFullName = existingUser?.full_name || '';
+    const newFullName = cleanUpdates.full_name || oldFullName;
+
+    setAllUsers(prev => {
+      const updatedList = prev.map(u => (u.id === userId ? { ...u, ...cleanUpdates } : u));
+      try { localStorage.setItem('activia_users', JSON.stringify(updatedList)); } catch {}
+      return updatedList;
+    });
 
     if (currentUser?.id === userId) {
-      setCurrentUser(prev => ({ ...prev, ...updates }));
+      setCurrentUser(prev => {
+        const updated = { ...prev, ...cleanUpdates };
+        try { localStorage.setItem('activia_current_user', JSON.stringify(updated)); } catch {}
+        return updated;
+      });
+    }
+
+    // Propagation immédiate du nouveau nom dans toute la plateforme (activités, tâches, courriers, dossiers, signalements, documents, messagerie)
+    if (newFullName && newFullName !== oldFullName) {
+      setActivities(prev => {
+        const updated = prev.map(act => {
+          const isManager = act.manager_id === userId || (oldFullName && act.manager_name === oldFullName);
+          const updatedCollabs = (act.collaborators || []).map(c =>
+            c.id === userId || (oldFullName && c.name === oldFullName) ? { ...c, name: newFullName } : c
+          );
+          const updatedTasks = (act.tasks || []).map(t =>
+            t.assignee_id === userId || (oldFullName && t.assignee_name === oldFullName)
+              ? { ...t, assignee_name: newFullName }
+              : t
+          );
+          if (!isManager && updatedCollabs === act.collaborators && updatedTasks === act.tasks) {
+            return act;
+          }
+          return {
+            ...act,
+            manager_id: isManager ? userId : act.manager_id,
+            manager_name: isManager ? newFullName : act.manager_name,
+            collaborators: updatedCollabs,
+            tasks: updatedTasks,
+          };
+        });
+        try { localStorage.setItem('activia_activities', JSON.stringify(updated)); } catch {}
+        return updated;
+      });
+
+      setIncomingMails(prev => {
+        const updated = prev.map(m =>
+          m.manager_id === userId || (oldFullName && m.manager_name === oldFullName)
+            ? { ...m, manager_name: newFullName }
+            : m
+        );
+        try { localStorage.setItem('activia_incoming_mails', JSON.stringify(updated)); } catch {}
+        return updated;
+      });
+
+      setOutgoingMails(prev => {
+        const updated = prev.map(m =>
+          m.manager_id === userId || (oldFullName && m.manager_name === oldFullName)
+            ? { ...m, manager_name: newFullName }
+            : m
+        );
+        try { localStorage.setItem('activia_outgoing_mails', JSON.stringify(updated)); } catch {}
+        return updated;
+      });
+
+      setFolders(prev => {
+        const updated = prev.map(f =>
+          f.manager_id === userId || (oldFullName && f.manager_name === oldFullName)
+            ? { ...f, manager_name: newFullName }
+            : f
+        );
+        try { localStorage.setItem('activia_folders', JSON.stringify(updated)); } catch {}
+        return updated;
+      });
+
+      setSignals(prev => {
+        const updated = prev.map(s =>
+          s.manager_id === userId || (oldFullName && s.manager_name === oldFullName)
+            ? { ...s, manager_name: newFullName }
+            : s
+        );
+        try { localStorage.setItem('activia_signals', JSON.stringify(updated)); } catch {}
+        return updated;
+      });
+
+      setDocuments(prev => {
+        const updated = prev.map(d =>
+          d.uploaded_by_id === userId || (oldFullName && d.uploaded_by_name === oldFullName)
+            ? { ...d, uploaded_by_name: newFullName }
+            : d
+        );
+        try { localStorage.setItem('activia_documents', JSON.stringify(updated)); } catch {}
+        return updated;
+      });
+
+      setChatMessages(prev => {
+        const updated = prev.map(c => ({
+          ...c,
+          sender_name: c.sender_id === userId ? newFullName : c.sender_name,
+          recipient_name: c.recipient_id === userId ? newFullName : c.recipient_name,
+        }));
+        try { localStorage.setItem('activia_chat_messages', JSON.stringify(updated.slice(-300))); } catch {}
+        return updated;
+      });
+    }
+
+    // Persistance Supabase (profil + propagation du nom sur les tables liées)
+    dbSaveProfileOverride(userId, cleanUpdates);
+    if (newFullName && newFullName !== oldFullName) {
+      dbCascadeUserNameUpdate(userId, newFullName);
     }
 
     const newLog: AuditLogItem = {
       id: `log-${Date.now()}`,
       user_id: currentUser?.id || userId,
-      user_name: currentUser?.full_name || targetUserName,
+      user_name: currentUser?.id === userId ? newFullName : (currentUser?.full_name || newFullName),
       user_role: currentUser?.role_label || 'Utilisateur',
       action: 'UPDATE',
       module: 'Sécurité',
       entity_type: 'user',
       entity_id: userId,
-      entity_name: targetUserName,
-      details: `Mise à jour des informations personnelles pour ${targetUserName}`,
+      entity_name: newFullName,
+      details: `Mise à jour des informations personnelles pour ${newFullName}`,
       created_at: new Date().toISOString().replace('T', ' ').substring(0, 16)
     };
     setAuditLogs(prev => [newLog, ...prev]);
-    showToast('success', 'Vos informations personnelles ont été mises à jour avec succès.');
+    showToast('success', 'Votre profil a été mis à jour et actualisé sur toute la plateforme.');
     return true;
   };
 

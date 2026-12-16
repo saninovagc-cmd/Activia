@@ -75,9 +75,26 @@ export const ActivityTable: React.FC<ActivityTableProps> = ({
     items: Activity[];
   }
 
+  const resolveManagerUser = (managerId?: string, managerName?: string) => {
+    if (managerId) {
+      const byId = allUsers.find(u => u.id === managerId);
+      if (byId) return byId;
+    }
+    if (managerName) {
+      const norm = managerName.trim().toLowerCase();
+      return allUsers.find(u => u.full_name.trim().toLowerCase() === norm);
+    }
+    return undefined;
+  };
+
+  const resolveManagerName = (managerId?: string, managerName?: string): string => {
+    const matched = resolveManagerUser(managerId, managerName);
+    return matched?.full_name || managerName || 'Agent non assigné';
+  };
+
   const normalizeDepartment = (dept: string | undefined, managerId?: string, managerName?: string): string => {
     if (!dept || dept.toLowerCase().includes('si réglementaire') || dept.toLowerCase().includes('si reglementaire')) {
-      const userMatch = allUsers.find(u => u.id === managerId || u.full_name === managerName);
+      const userMatch = resolveManagerUser(managerId, managerName);
       return userMatch?.department || 'Direction (DLVS)';
     }
     return dept;
@@ -88,12 +105,13 @@ export const ActivityTable: React.FC<ActivityTableProps> = ({
     sortedActivities.forEach(a => {
       const cleanDept = normalizeDepartment(a.department, a.manager_id, a.manager_name);
       if (groupBy === 'personnel') {
-        const key = a.manager_name || 'Agent non assigné';
+        const userMatch = resolveManagerUser(a.manager_id, a.manager_name);
+        const key = userMatch?.id || a.manager_id || a.manager_name || 'unassigned';
+        const displayName = userMatch?.full_name || a.manager_name || 'Agent non assigné';
         if (!map.has(key)) {
-          const userMatch = allUsers.find(u => u.id === a.manager_id || u.full_name === a.manager_name);
           map.set(key, {
             key,
-            title: key,
+            title: displayName,
             subtitle: userMatch?.department || cleanDept,
             items: [],
           });
@@ -111,8 +129,8 @@ export const ActivityTable: React.FC<ActivityTableProps> = ({
     const groups = Array.from(map.values());
     if (groupBy === 'personnel') {
       return groups.sort((a, b) => {
-        const ua = allUsers.find(u => u.full_name === a.title);
-        const ub = allUsers.find(u => u.full_name === b.title);
+        const ua = allUsers.find(u => u.id === a.key || u.full_name === a.title);
+        const ub = allUsers.find(u => u.id === b.key || u.full_name === b.title);
         const oa = ua?.order ?? 99;
         const ob = ub?.order ?? 99;
         if (oa !== ob) return oa - ob;
@@ -488,7 +506,7 @@ export const ActivityTable: React.FC<ActivityTableProps> = ({
                                 <div className="w-5 h-5 rounded-full bg-slate-200 text-slate-700 flex items-center justify-center font-bold text-[10px] shrink-0 mt-0.5">
                                   {act.manager_name.charAt(0)}
                                 </div>
-                                <span className="font-medium text-slate-800 text-xs leading-snug break-words whitespace-normal">{act.manager_name}</span>
+                                <span className="font-medium text-slate-800 text-xs leading-snug break-words whitespace-normal">{resolveManagerName(act.manager_id, act.manager_name)}</span>
                               </div>
                             </td>
                           )}
