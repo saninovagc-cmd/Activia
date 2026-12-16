@@ -337,7 +337,7 @@ function ActivitiesContent() {
               Activités de la Direction
             </h1>
             <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-              Pilotage des missions réglementaires, inspections, signalements, notifications et surveillance du marché
+              Pilotage des missions réglementaires, signalements, notifications et surveillance du marché
             </p>
           </div>
 
