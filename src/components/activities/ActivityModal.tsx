@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Activity, ActivityStatus, ActivityType, PriorityLevel, Task } from '@/types';
 import { useApp } from '@/context/AppContext';
-import { addDaysToIsoDate, diffDaysIso } from '@/lib/activityPerformanceUtils';
+import { addDaysToIsoDate, diffDaysIso, getTodayIsoDate } from '@/lib/activityPerformanceUtils';
 import {
   ACTIVITY_CATALOG,
   OTHER_ACTIVITY_VALUE,
@@ -59,7 +59,7 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
   onClose,
   activityToEdit,
 }) => {
-  const { allUsers, currentUser, activities, addActivity, updateActivity, addTask } = useApp();
+  const { allUsers, currentUser, activities, addActivity, updateActivity, addTask, showToast } = useApp();
   const [savedCustomTitles, setSavedCustomTitles] = useState<string[]>([]);
 
   // Liste dynamique des activités personnalisées déjà saisies via "Autre" (locales + base Supabase)
@@ -254,7 +254,12 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
         : activityType;
 
     if (activityToEdit) {
+      const todayIso = getTodayIsoDate();
       const hasCompletedDate = completedAt.trim().length > 0;
+      if (hasCompletedDate && completedAt.trim() > todayIso) {
+        showToast('error', `La date de réalisation ne peut pas dépasser la date du jour (${todayIso}).`);
+        return;
+      }
       const finalStatus: ActivityStatus = hasCompletedDate ? 'termine' : status;
       const finalProgress = hasCompletedDate ? 100 : progress;
       const declaredNow = new Date().toISOString().replace('T', ' ').substring(0, 16);
@@ -832,9 +837,18 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
               <div className="flex flex-wrap items-center gap-2">
                 <input
                   type="date"
+                  max={getTodayIsoDate()}
                   value={completedAt}
                   onChange={(e) => {
                     const val = e.target.value;
+                    const todayIso = getTodayIsoDate();
+                    if (val && val > todayIso) {
+                      showToast('error', `Impossible de choisir une date future (maximum : ${todayIso}).`);
+                      setCompletedAt(todayIso);
+                      setStatus('termine');
+                      setProgress(100);
+                      return;
+                    }
                     setCompletedAt(val);
                     if (val) {
                       setStatus('termine');

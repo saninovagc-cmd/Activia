@@ -76,7 +76,12 @@ export const ActivityDetailModal: React.FC<ActivityDetailModalProps> = ({
 
   const handleConfirmCompletion = (e: React.FormEvent) => {
     e.preventDefault();
-    const effectiveDate = completionDate || getTodayIsoDate();
+    const todayIso = getTodayIsoDate();
+    const effectiveDate = completionDate || todayIso;
+    if (effectiveDate > todayIso) {
+      showToast('error', `La date de réalisation ne peut pas être postérieure à la date du jour (${todayIso}).`);
+      return;
+    }
     const declaredNow = new Date().toISOString().replace('T', ' ').substring(0, 16);
 
     // 1. Marquer l'activité comme réalisée avec la date effective + horodatage exact de la mise à jour
@@ -298,8 +303,18 @@ export const ActivityDetailModal: React.FC<ActivityDetailModalProps> = ({
                 <input
                   type="date"
                   required
+                  max={getTodayIsoDate()}
                   value={completionDate}
-                  onChange={e => setCompletionDate(e.target.value)}
+                  onChange={e => {
+                    const val = e.target.value;
+                    const todayIso = getTodayIsoDate();
+                    if (val && val > todayIso) {
+                      showToast('error', `Impossible de choisir une date future (maximum : ${todayIso}).`);
+                      setCompletionDate(todayIso);
+                      return;
+                    }
+                    setCompletionDate(val);
+                  }}
                   className="w-full px-3 py-2 bg-white border border-emerald-300 rounded-lg font-semibold text-slate-900"
                 />
                 {completionDate && (
