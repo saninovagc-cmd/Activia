@@ -1400,8 +1400,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const toDelete = activities.find(a => a.id === id);
     if (!toDelete) return;
 
-    const remainingActivities = activities.filter(a => a.id !== id);
-
     // 1. Supprimer l'activité (et ses sous-activités/tâches & commentaires embarqués)
     setActivities(prev => {
       const updatedList = prev.filter(a => a.id !== id);
@@ -1429,26 +1427,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return updatedNotifs;
     });
 
-    // 4. Nettoyer l'intitulé personnalisé de la liste déroulante si aucune autre activité ne l'utilise
-    try {
-      const stillUsed = remainingActivities.some(
-        a => a.title.trim().toLowerCase() === toDelete.title.trim().toLowerCase()
-      );
-      if (!stillUsed) {
-        const raw = localStorage.getItem('activia_custom_activity_titles');
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed)) {
-            const cleaned = parsed.filter(
-              (t: unknown) => typeof t === 'string' && t.trim().toLowerCase() !== toDelete.title.trim().toLowerCase()
-            );
-            localStorage.setItem('activia_custom_activity_titles', JSON.stringify(cleaned));
-          }
-        }
-      }
-    } catch {}
-
-    // 5. Persistance suppression en cascade sur Supabase (tâches, commentaires, documents, collaborateurs, notifications, activité)
+    // 4. Persistance suppression en cascade sur Supabase (tâches, commentaires, documents, collaborateurs, notifications, activité)
+    // Note : on conserve volontairement l'intitulé personnalisé dans le référentiel de la liste déroulante pour une réutilisation future.
     dbDeleteActivity(id, toDelete.code);
 
     const log: AuditLogItem = {
