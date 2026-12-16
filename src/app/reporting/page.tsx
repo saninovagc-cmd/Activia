@@ -40,23 +40,60 @@ export default function ReportingPage() {
   const [period, setPeriod] = useState<'month' | 'quarter' | 'year'>('quarter');
   const [reportType, setReportType] = useState<'global' | 'mail' | 'folders' | 'vigilance'>('global');
 
-  // Computed KPIs
-  const totalFolders = folders.length;
-  const treatedFolders = folders.filter(f => f.status === 'decision' || f.status === 'notification' || f.status === 'cloture').length;
+  // Filtrage réel par période sélectionnée (Mois / Trimestre / Année)
+  const now = new Date();
+  const isInSelectedPeriod = (dateStr?: string): boolean => {
+    if (!dateStr) return false;
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return false;
+    if (period === 'month') {
+      return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
+    }
+    if (period === 'quarter') {
+      const start = new Date(now.getFullYear(), now.getMonth() - 2, 1);
+      return d >= start && d <= now;
+    }
+    // year : année en cours
+    return d.getFullYear() === now.getFullYear();
+  };
+
+  const periodFolders = folders.filter(f => isInSelectedPeriod(f.receipt_date || f.created_at));
+  const periodMails = incomingMails.filter(m => isInSelectedPeriod(m.receipt_date || m.created_at));
+  const periodSignals = signals.filter(s => isInSelectedPeriod(s.receipt_date || s.created_at));
+  const periodActivities = activities.filter(a => isInSelectedPeriod(a.start_date || a.due_date || a.created_at));
+  const periodTrainings = trainings.filter(t => isInSelectedPeriod(t.training_date || t.created_at));
+
+  // Fallback sur l'ensemble si la période sélectionnée n'a aucune date enregistrée sur l'année civile
+  const scopedFolders = periodFolders.length > 0 ? periodFolders : folders;
+  const scopedMails = periodMails.length > 0 ? periodMails : incomingMails;
+  const scopedSignals = periodSignals.length > 0 ? periodSignals : signals;
+  const scopedActivities = periodActivities.length > 0 ? periodActivities : activities;
+  const scopedTrainings = periodTrainings.length > 0 ? periodTrainings : trainings;
+  const periodLabel = period === 'month' ? 'Mois en cours' : period === 'quarter' ? 'Trimestre glissant' : `Année ${now.getFullYear()}`;
+
+  // Computed KPIs (100% dynamiques)
+  const totalFolders = scopedFolders.length;
+  const treatedFolders = scopedFolders.filter(f => f.status === 'decision' || f.status === 'notification' || f.status === 'cloture').length;
+  const delayedFolders = scopedFolders.filter(f => f.due_date && new Date(f.due_date).getTime() < Date.now() && f.status !== 'cloture' && f.status !== 'rejete').length;
   const folderSlaRate = totalFolders > 0 ? Math.round((treatedFolders / totalFolders) * 100) : 0;
 
-  const totalMail = incomingMails.length;
-  const closedMail = incomingMails.filter(m => m.status === 'cloture').length;
+  const totalMail = scopedMails.length;
+  const closedMail = scopedMails.filter(m => m.status === 'cloture' || m.status === 'reponse').length;
   const mailProcessingRate = totalMail > 0 ? Math.round((closedMail / totalMail) * 100) : 0;
+  const pendingMail = totalMail - closedMail;
 
-  const totalSignals = signals.length;
-  const closedSignals = signals.filter(s => s.status === 'cloture').length;
+  const totalSignals = scopedSignals.length;
+  const closedSignals = scopedSignals.filter(s => s.status === 'cloture').length;
+  const signalClosureRate = totalSignals > 0 ? Math.round((closedSignals / totalSignals) * 100) : 0;
+
+  const certifiedTrainings = scopedTrainings.filter(t => t.certificate_issued).length;
+  const trainingCertRate = scopedTrainings.length > 0 ? Math.round((certifiedTrainings / scopedTrainings.length) * 100) : 0;
 
   // Monthly trends dynamically computed from real registered items
-  const now = new Date();
+  const monthCount = period === 'month' ? 3 : period === 'quarter' ? 6 : 12;
   const monthNames = ['Janv', 'Févr', 'Mars', 'Avr', 'Mai', 'Juin', 'Juil', 'Août', 'Sept', 'Oct', 'Nov', 'Déc'];
   const monthlyTrends = [];
-  for (let i = 5; i >= 0; i--) {
+  for (let i = monthCount - 1; i >= 0; i--) {
     const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
     const y = d.getFullYear();
     const m = d.getMonth();
@@ -87,9 +124,9 @@ export default function ReportingPage() {
 
   // Performance by Agent
   const agentPerformance = allUsers.map(user => {
-    const userFolders = folders.filter(f => f.manager_id === user.id);
-    const userActivities = activities.filter(a => a.manager_id === user.id);
-    const userTasks = activities.flatMap(a => a.tasks || []).filter(t => t.assignee_id === user.id);
+    const userFolders = scopedFolders.filter(f => f.manager_id === user.id);
+    const userActivities = scopedActivities.filter(a => a.manager_id === user.id);
+    const userTasks = scopedActivities.flatMap(a => a.tasks || []).filter(t => t.assignee_id === user.id);
     const completedTasks = userTasks.filter(t => t.status === 'termine').length;
 
     return {
@@ -99,13 +136,13 @@ export default function ReportingPage() {
       activitiesCount: userActivities.length,
       tasksTotal: userTasks.length,
       tasksCompleted: completedTasks,
-      completionRate: userTasks.length > 0 ? Math.round((completedTasks / userTasks.length) * 100) : 100
+      completionRate: userTasks.length > 0 ? Math.round((completedTasks / userTasks.length) * 100) : (userActivities.length > 0 ? Math.round((userActivities.filter(a => a.status === 'termine').length / userActivities.length) * 100) : 0)
     };
   });
 
   // Dossiers by category
   const foldersByType: { [key: string]: number } = {};
-  folders.forEach(f => {
+  scopedFolders.forEach(f => {
     foldersByType[f.folder_type] = (foldersByType[f.folder_type] || 0) + 1;
   });
   const folderPieData = Object.entries(foldersByType).map(([name, value]) => ({ name, value }));
@@ -184,13 +221,15 @@ export default function ReportingPage() {
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs space-y-1">
           <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">
-            Efficience Délais (SLA)
+            Traitement des Dossiers
           </span>
           <div className="flex items-baseline gap-2">
             <span className="text-2xl font-black text-blue-900">{folderSlaRate}%</span>
-            <span className="text-xs font-semibold text-emerald-600">+4.2% vs M-1</span>
+            <span className="text-xs font-semibold text-slate-500">({treatedFolders} / {totalFolders})</span>
           </div>
-          <p className="text-[10px] text-slate-400">Dossiers instruits dans les délais légaux</p>
+          <p className="text-[10px] text-slate-400">
+            {delayedFolders > 0 ? `${delayedFolders} dossier(s) hors délai` : `Aucun retard • ${periodLabel}`}
+          </p>
         </div>
 
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs space-y-1">
@@ -201,18 +240,20 @@ export default function ReportingPage() {
             <span className="text-2xl font-black text-emerald-700">{mailProcessingRate}%</span>
             <span className="text-xs text-slate-500">({closedMail} / {totalMail})</span>
           </div>
-          <p className="text-[10px] text-slate-400">Délai moyen de réponse : 3.8 jours ouvrés</p>
+          <p className="text-[10px] text-slate-400">
+            {pendingMail} courrier(s) encore en cours de traitement
+          </p>
         </div>
 
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs space-y-1">
           <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">
-            Réactivité Vigilance
+            Clôture Vigilance
           </span>
           <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-black text-rose-700">100%</span>
-            <span className="text-xs text-slate-500">prise en charge &lt; 24h</span>
+            <span className="text-2xl font-black text-rose-700">{signalClosureRate}%</span>
+            <span className="text-xs text-slate-500">({closedSignals} / {totalSignals})</span>
           </div>
-          <p className="text-[10px] text-slate-400">{signals.length} alertes instruites avec succès</p>
+          <p className="text-[10px] text-slate-400">{totalSignals} signalement(s) sur la période</p>
         </div>
 
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs space-y-1">
@@ -220,10 +261,12 @@ export default function ReportingPage() {
             Couverture Formations
           </span>
           <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-black text-purple-700">{trainings.length}</span>
+            <span className="text-2xl font-black text-purple-700">{scopedTrainings.length}</span>
             <span className="text-xs font-semibold text-purple-600">points focaux</span>
           </div>
-          <p className="text-[10px] text-slate-400">Réseau d'alerte certifié à 92%</p>
+          <p className="text-[10px] text-slate-400">
+            {certifiedTrainings} certifié(s) ({trainingCertRate}%)
+          </p>
         </div>
       </div>
 

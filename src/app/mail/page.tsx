@@ -84,8 +84,8 @@ function MailPageContent() {
   const departments = [
     'Direction (DLVS)',
     'Service des Licences (SL)',
+    'Service de la Vigilance des Produits de Santé (SVPS)',
     'Service de la Surveillance du Marché (SSMUR)',
-    'Service de la Vigilance des Produits de Santé (SVPS)'
   ];
 
   const getMailExportConfig = (): ExportConfig => {

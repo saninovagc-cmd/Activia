@@ -14,65 +14,82 @@ export const ChefServiceView: React.FC = () => {
   const departments = [
     'Tous',
     'Direction (DLVS)',
-    'Service des Vigilances et des Produits de Santé (SVPS)',
+    'Service des Licences (SL)',
+    'Service de la Vigilance des Produits de Santé (SVPS)',
     'Service de la Surveillance du Marché (SSMUR)',
-    'Service des Licences (SL)'
   ];
 
+  const matchesDept = (dept: string | undefined, selected: string): boolean => {
+    if (selected === 'Tous') return true;
+    const d = (dept || '').toLowerCase();
+    const s = selected.toLowerCase();
+    if (d === s) return true;
+    if (s.includes('svps') || s.includes('vigilance')) return d.includes('svps') || d.includes('vigilance');
+    if (s.includes('ssmur') || s.includes('surveillance')) return d.includes('ssmur') || d.includes('surveillance') || d.includes('marché');
+    if (s.includes('(sl)') || s.includes('licences')) return d.includes('(sl)') || d.includes('licence');
+    if (s.includes('dlvs')) return d.includes('dlvs') || d.includes('direction');
+    return false;
+  };
+
   // Filter activities by department
-  const deptActivities = activities.filter(a => selectedDept === 'Tous' || a.department === selectedDept);
+  const deptActivities = activities.filter(a => matchesDept(a.department, selectedDept));
   const realisees = deptActivities.filter(a => a.status === 'termine').length;
   const enCours = deptActivities.filter(a => a.status === 'en_cours').length;
-  const enRetard = deptActivities.filter(a => a.status === 'en_retard' || (a.status !== 'termine' && new Date(a.due_date).getTime() < Date.now())).length;
+  const enRetard = deptActivities.filter(a =>
+    a.status === 'en_retard' ||
+    (a.status !== 'termine' && a.status !== 'annule' && a.status !== 'en_suspens' && a.due_date && new Date(a.due_date).getTime() < Date.now())
+  ).length;
 
   // Filter folders by department via manager or regulatory type
   const deptFolders = folders.filter(f => {
     if (selectedDept === 'Tous') return true;
     const mgr = allUsers.find(u => u.id === f.manager_id);
-    if (mgr && mgr.department === selectedDept) return true;
-    if (selectedDept === 'Service des Vigilances et des Produits de Santé (SVPS)') {
-      return ['Enregistrement PGR', 'Revue PSUR / PBRER', 'Essai Clinique & EIG'].includes(f.folder_type);
+    if (mgr && matchesDept(mgr.department, selectedDept)) return true;
+    const ft = (f.folder_type || '').toLowerCase();
+    if (selectedDept.includes('SVPS')) {
+      return ft.includes('psur') || ft.includes('pbrer') || ft.includes('dsur') || ft.includes('essai') || ft.includes('eig') || ft.includes('pgr') || ft.includes('vigilance');
     }
-    if (selectedDept === 'Service de la Surveillance du Marché (SSMUR)') {
-      return ['Autorisation d’achat', 'Publicité & Promotion', 'Élimination Déchets'].includes(f.folder_type);
+    if (selectedDept.includes('SSMUR')) {
+      return ft.includes('achat') || ft.includes('transit') || ft.includes('publicit') || ft.includes('promotion') || ft.includes('destruction') || ft.includes('déchet') || ft.includes('aoi');
     }
-    if (selectedDept === 'Service des Licences (SL)') {
-      return ['Agrément Établissement'].includes(f.folder_type);
+    if (selectedDept.includes('(SL)')) {
+      return ft.includes('cnaecp') || ft.includes('cnaiaps') || ft.includes('quitus') || ft.includes('visiteur') || ft.includes('absence') || ft.includes('résiliation') || ft.includes('agrément') || ft.includes('pcrl') || ft.includes('officine');
     }
     return false;
   });
   const foldersRecus = deptFolders.length;
   const foldersTraites = deptFolders.filter(f => f.status === 'cloture' || f.status === 'decision').length;
   const foldersEnAttente = deptFolders.filter(f => ['depot', 'reception', 'complet', 'verification'].includes(f.status)).length;
-  const foldersEnRetard = deptFolders.filter(f => new Date(f.due_date).getTime() < Date.now() && f.status !== 'cloture' && f.status !== 'rejete').length;
+  const foldersEnRetard = deptFolders.filter(f => f.due_date && new Date(f.due_date).getTime() < Date.now() && f.status !== 'cloture' && f.status !== 'rejete').length;
 
   // Filter incoming & outgoing mails by department
-  const deptMailsIn = incomingMails.filter(m => selectedDept === 'Tous' || m.department === selectedDept);
+  const deptMailsIn = incomingMails.filter(m => matchesDept(m.department, selectedDept));
   const mailsInCount = deptMailsIn.length;
   const deptMailsOut = outgoingMails.filter(m => {
     if (selectedDept === 'Tous') return true;
     const mgr = allUsers.find(u => u.id === m.manager_id);
-    if (mgr && mgr.department === selectedDept) return true;
+    if (mgr && matchesDept(mgr.department, selectedDept)) return true;
     if (m.linked_incoming_id) {
       const inc = incomingMails.find(i => i.id === m.linked_incoming_id);
-      if (inc && inc.department === selectedDept) return true;
+      if (inc && matchesDept(inc.department, selectedDept)) return true;
     }
     return false;
   });
   const mailsOutCount = deptMailsOut.length;
   const mailsNonTraites = deptMailsIn.filter(m => m.status !== 'cloture' && m.status !== 'reponse').length;
-  const mailsEnRetard = deptMailsIn.filter(m => new Date(m.due_date).getTime() < Date.now() && m.status !== 'cloture').length;
+  const mailsEnRetard = deptMailsIn.filter(m => m.due_date && new Date(m.due_date).getTime() < Date.now() && m.status !== 'cloture').length;
 
   // Vigilances & Signalements filtered by relevance to department
   const deptSignals = signals.filter(s => {
     if (selectedDept === 'Tous') return true;
-    if (selectedDept === 'Service des Vigilances et des Produits de Santé (SVPS)') {
-      return s.signal_type.includes('MAPI') || s.signal_type.includes('indésirable') || s.signal_type.includes('pharmacovigilance');
+    const st = (s.signal_type || '').toLowerCase();
+    if (selectedDept.includes('SVPS')) {
+      return st.includes('mapi') || st.includes('indésirable') || st.includes('pharmacovigilance') || st.includes('vigilance');
     }
-    if (selectedDept === 'Service de la Surveillance du Marché (SSMUR)') {
-      return s.signal_type.includes('falsifié') || s.signal_type.includes('qualité') || s.signal_type.includes('illicite');
+    if (selectedDept.includes('SSMUR')) {
+      return st.includes('falsifié') || st.includes('qualité') || st.includes('illicite') || st.includes('rupture');
     }
-    if (selectedDept === 'Service des Licences (SL)') {
+    if (selectedDept.includes('(SL)')) {
       return s.reporter_type?.includes('Établissement') || s.reporter_type?.includes('Officine');
     }
     return true;
@@ -81,15 +98,15 @@ export const ChefServiceView: React.FC = () => {
   const activeAlertsCount = alerts.filter(a => {
     if (a.status !== 'active') return false;
     if (selectedDept === 'Tous') return true;
-    if (selectedDept === 'Service des Vigilances et des Produits de Santé (SVPS)') return true;
-    if (selectedDept === 'Service de la Surveillance du Marché (SSMUR)') return a.nature.includes('contrefait') || a.nature.includes('falsifié');
+    if (selectedDept.includes('SVPS')) return true;
+    if (selectedDept.includes('SSMUR')) return (a.nature || '').toLowerCase().includes('contrefait') || (a.nature || '').toLowerCase().includes('falsifié');
     return false;
   }).length;
   const mapiOpen = deptSignals.filter(s => s.signal_type.toLowerCase().includes('mapi') && s.status !== 'cloture').length;
   const signalsClosed = deptSignals.filter(s => s.status === 'cloture').length;
 
   // Filter agents in this department
-  const deptAgents = allUsers.filter(u => selectedDept === 'Tous' || u.department === selectedDept);
+  const deptAgents = allUsers.filter(u => !u.is_hidden && matchesDept(u.department, selectedDept));
 
   return (
     <div className="space-y-6">

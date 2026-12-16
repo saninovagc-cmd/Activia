@@ -234,7 +234,7 @@ function FoldersPageContent() {
                   Module 04 MÉTIERS
                 </span>
                 <span className="text-xs font-semibold text-slate-500">
-                  • Vue Globale Tous Services (SL, SSMUR, SVPS)
+                  • Vue Globale Tous Services (SL, SVPS, SSMUR)
                 </span>
               </div>
               <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">

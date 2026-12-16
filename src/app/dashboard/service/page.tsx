@@ -40,7 +40,7 @@ export default function ChefServiceDashboardPage() {
       const userFolders = folders.filter(f => f.manager_id === u.id);
       rows.push([
         'Agent / Charge',
-        `${u.first_name} ${u.last_name} (${u.role})`,
+        `${u.full_name} (${u.role_label || u.role})`,
         `${userActs.length} act. / ${userFolders.length} doss.`,
         u.department || 'Non assigné',
         `Email: ${u.email}`

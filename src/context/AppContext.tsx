@@ -329,6 +329,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             post: ov.post !== undefined ? ov.post : u.post,
             email: ov.email || u.email,
             phone: ov.phone !== undefined ? ov.phone : u.phone,
+            password: ov.password || u.password,
           };
         });
         try { localStorage.setItem('activia_users', JSON.stringify(updated)); } catch {}
@@ -344,6 +345,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           post: ov.post !== undefined ? ov.post : prev.post,
           email: ov.email || prev.email,
           phone: ov.phone !== undefined ? ov.phone : prev.phone,
+          password: ov.password || prev.password,
         };
         try { localStorage.setItem('activia_current_user', JSON.stringify(updated)); } catch {}
         return updated;
@@ -973,17 +975,29 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     let targetUserName = '';
-    setAllUsers(prev => prev.map(u => {
-      if (u.id === userId) {
-        targetUserName = u.full_name;
-        return { ...u, password: newPass.trim() };
-      }
-      return u;
-    }));
+    const trimmedPass = newPass.trim();
+    setAllUsers(prev => {
+      const updated = prev.map(u => {
+        if (u.id === userId) {
+          targetUserName = u.full_name;
+          return { ...u, password: trimmedPass };
+        }
+        return u;
+      });
+      try { localStorage.setItem('activia_users', JSON.stringify(updated)); } catch {}
+      return updated;
+    });
 
     if (currentUser?.id === userId) {
-      setCurrentUser(prev => ({ ...prev, password: newPass.trim() }));
+      setCurrentUser(prev => {
+        const updated = { ...prev, password: trimmedPass };
+        try { localStorage.setItem('activia_current_user', JSON.stringify(updated)); } catch {}
+        return updated;
+      });
     }
+
+    // Persister le nouveau mot de passe sur Supabase pour qu'il soit synchronisé multi-appareils
+    dbSaveProfileOverride(userId, { password: trimmedPass });
 
     const newLog: AuditLogItem = {
       id: `log-${Date.now()}`,
@@ -1145,19 +1159,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const resetUserPassword = (userId: string): string => {
-    let resetPass = '';
-    let targetUserName = '';
-    setAllUsers(prev => prev.map(u => {
-      if (u.id === userId) {
-        resetPass = u.default_password;
-        targetUserName = u.full_name;
-        return { ...u, password: u.default_password };
-      }
-      return u;
-    }));
+    const existing = allUsers.find(u => u.id === userId);
+    const resetPass = existing?.default_password || '';
+    const targetUserName = existing?.full_name || '';
 
-    if (currentUser?.id === userId) {
-      setCurrentUser(prev => ({ ...prev, password: resetPass }));
+    setAllUsers(prev => {
+      const updated = prev.map(u => (u.id === userId ? { ...u, password: u.default_password } : u));
+      try { localStorage.setItem('activia_users', JSON.stringify(updated)); } catch {}
+      return updated;
+    });
+
+    if (currentUser?.id === userId && resetPass) {
+      setCurrentUser(prev => {
+        const updated = { ...prev, password: resetPass };
+        try { localStorage.setItem('activia_current_user', JSON.stringify(updated)); } catch {}
+        return updated;
+      });
+    }
+
+    if (resetPass) {
+      dbSaveProfileOverride(userId, { password: resetPass });
     }
 
     const newLog: AuditLogItem = {

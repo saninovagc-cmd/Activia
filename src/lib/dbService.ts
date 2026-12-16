@@ -175,6 +175,40 @@ export const loadAllDataFromDatabase = async (): Promise<{ success: boolean; dat
     // Assembler les activités avec leurs tâches et commentaires
     const rawTasks = tasksRes.data || [];
     const rawComments = commentsRes.data || [];
+    const rawNotifs = notifsRes.data || [];
+
+    // Extraire les collaborateurs ("Agents impliqués") persistés par activité (le plus récent en premier)
+    const collabMap: Record<string, { id: string; name: string }[]> = {};
+    rawNotifs.forEach((n: any) => {
+      if (n.type !== 'activity_collab') return;
+      const actId =
+        typeof n.title === 'string' && n.title.startsWith('COLLAB_JSON:')
+          ? n.title.slice('COLLAB_JSON:'.length).trim()
+          : '';
+      if (!actId || collabMap[actId]) return;
+      try {
+        const parsed = JSON.parse(n.message || '[]');
+        if (Array.isArray(parsed)) {
+          collabMap[actId] = parsed.filter((c: any) => c && c.id && c.name);
+        }
+      } catch {}
+    });
+
+    const mapDocToActivityDoc = (d: any) => {
+      const sp = d.storage_path || d.file_url || '';
+      const isDataUrl = typeof sp === 'string' && sp.startsWith('data:');
+      return {
+        id: d.id,
+        name: d.name,
+        file_type: d.file_type || 'PDF',
+        size_kb: Number(d.size_kb || 0),
+        uploaded_at: d.uploaded_at ? d.uploaded_at.replace('T', ' ').substring(0, 16) : (d.created_at ? d.created_at.replace('T', ' ').substring(0, 16) : new Date().toISOString().substring(0, 16)),
+        uploaded_by_name: d.uploaded_by_name || 'Collaborateur',
+        url: sp || undefined,
+        data_url: isDataUrl ? sp : undefined,
+      };
+    };
+
     const rawDocs = docsRes.data || [];
 
     const activities: Activity[] = (activitiesRes.data || []).map((row: any) => {
@@ -209,15 +243,7 @@ export const loadAllDataFromDatabase = async (): Promise<{ success: boolean; dat
 
       const actDocs = rawDocs
         .filter((d: any) => d.entity_type === 'activite' && d.entity_id === row.id)
-        .map((d: any) => ({
-          id: d.id,
-          name: d.name,
-          file_type: d.file_type || 'PDF',
-          size_kb: d.size_kb || 0,
-          uploaded_at: d.uploaded_at ? d.uploaded_at.replace('T', ' ').substring(0, 16) : (d.created_at ? d.created_at.replace('T', ' ').substring(0, 16) : new Date().toISOString().substring(0, 16)),
-          uploaded_by_name: d.uploaded_by_name || 'Collaborateur',
-          url: d.storage_path || d.file_url || undefined,
-        }));
+        .map(mapDocToActivityDoc);
 
       return {
         id: row.id,
@@ -230,7 +256,7 @@ export const loadAllDataFromDatabase = async (): Promise<{ success: boolean; dat
         progress_percentage: Number(row.progress_percentage || 0),
         manager_id: row.manager_id || '',
         manager_name: row.manager_name || '',
-        collaborators: [],
+        collaborators: collabMap[row.id] || [],
         department: row.department || '',
         start_date: row.start_date,
         due_date: row.due_date,
@@ -302,25 +328,32 @@ export const loadAllDataFromDatabase = async (): Promise<{ success: boolean; dat
       decision_date: f.decision_date,
       decision_notes: f.decision_notes,
       observations: f.observations,
-      documents: [],
+      documents: rawDocs
+        .filter((d: any) => d.entity_type === 'dossier' && d.entity_id === f.id)
+        .map(mapDocToActivityDoc),
       comments: [],
       created_at: f.created_at ? f.created_at.replace('T', ' ').substring(0, 16) : '',
       updated_at: f.updated_at ? f.updated_at.replace('T', ' ').substring(0, 16) : '',
     }));
 
-    const documents: DocumentItem[] = (docsRes.data || []).map((d: any) => ({
-      id: d.id,
-      name: d.name,
-      file_type: d.file_type || 'PDF',
-      size_kb: Number(d.size_kb || 0),
-      entity_type: d.entity_type || 'activite',
-      entity_id: d.entity_id || '',
-      entity_ref: d.entity_ref || '',
-      uploaded_by_id: d.uploaded_by || d.uploaded_by_id || '',
-      uploaded_by_name: d.uploaded_by_name || '',
-      uploaded_at: d.uploaded_at ? d.uploaded_at.replace('T', ' ').substring(0, 16) : (d.created_at ? d.created_at.replace('T', ' ').substring(0, 16) : new Date().toISOString().substring(0, 16)),
-      file_url: d.storage_path || d.file_url || d.name,
-    }));
+    const documents: DocumentItem[] = (docsRes.data || []).map((d: any) => {
+      const sp = d.storage_path || d.file_url || d.name;
+      const isDataUrl = typeof sp === 'string' && sp.startsWith('data:');
+      return {
+        id: d.id,
+        name: d.name,
+        file_type: d.file_type || 'PDF',
+        size_kb: Number(d.size_kb || 0),
+        entity_type: d.entity_type || 'activite',
+        entity_id: d.entity_id || '',
+        entity_ref: d.entity_ref || '',
+        uploaded_by_id: d.uploaded_by || d.uploaded_by_id || '',
+        uploaded_by_name: d.uploaded_by_name || '',
+        uploaded_at: d.uploaded_at ? d.uploaded_at.replace('T', ' ').substring(0, 16) : (d.created_at ? d.created_at.replace('T', ' ').substring(0, 16) : new Date().toISOString().substring(0, 16)),
+        file_url: sp,
+        data_url: isDataUrl ? sp : undefined,
+      };
+    });
 
     const establishments: Establishment[] = (etabsRes.data || []).map((e: any) => ({
       id: e.id,
@@ -338,7 +371,9 @@ export const loadAllDataFromDatabase = async (): Promise<{ success: boolean; dat
       authorization_number: e.authorization_number,
       auth_date: e.auth_date,
       expiry_date: e.expiry_date,
-      documents: [],
+      documents: rawDocs
+        .filter((d: any) => d.entity_type === 'etablissement' && d.entity_id === e.id)
+        .map(mapDocToActivityDoc),
       created_at: e.created_at ? e.created_at.replace('T', ' ').substring(0, 16) : '',
       updated_at: e.updated_at ? e.updated_at.replace('T', ' ').substring(0, 16) : '',
     }));
@@ -366,7 +401,9 @@ export const loadAllDataFromDatabase = async (): Promise<{ success: boolean; dat
       imputability_score: s.imputability_score,
       conclusion: s.conclusion,
       corrective_actions: s.corrective_actions,
-      documents: [],
+      documents: rawDocs
+        .filter((d: any) => d.entity_type === 'signalement' && d.entity_id === s.id)
+        .map(mapDocToActivityDoc),
       comments: [],
       created_at: s.created_at ? s.created_at.replace('T', ' ').substring(0, 16) : '',
       updated_at: s.updated_at ? s.updated_at.replace('T', ' ').substring(0, 16) : '',
@@ -422,7 +459,6 @@ export const loadAllDataFromDatabase = async (): Promise<{ success: boolean; dat
       created_at: l.created_at ? l.created_at.replace('T', ' ').substring(0, 16) : '',
     }));
 
-    const rawNotifs = notifsRes.data || [];
     const chatMessages: ChatMessage[] = rawNotifs
       .map((n: any) => parseChatFromNotifRow(n))
       .filter((m: ChatMessage | null): m is ChatMessage => m !== null)
@@ -438,23 +474,27 @@ export const loadAllDataFromDatabase = async (): Promise<{ success: boolean; dat
           : '') ||
         n.user_id ||
         '';
-      if (!targetId || profileOverrides[targetId]) return;
+      if (!targetId) return;
       try {
         const parsed = JSON.parse(n.message || '{}');
         if (parsed && typeof parsed === 'object') {
+          const prev = profileOverrides[targetId] || {};
+          // Comme rawNotifs est trié du plus récent au plus ancien, on ne remplace un champ que s'il n'est pas déjà défini
           profileOverrides[targetId] = {
-            ...(parsed.full_name ? { full_name: String(parsed.full_name) } : {}),
-            ...(parsed.title !== undefined ? { title: String(parsed.title) } : {}),
-            ...(parsed.post !== undefined ? { post: String(parsed.post) } : {}),
-            ...(parsed.email ? { email: String(parsed.email) } : {}),
-            ...(parsed.phone !== undefined ? { phone: String(parsed.phone) } : {}),
+            ...prev,
+            ...(prev.full_name === undefined && parsed.full_name ? { full_name: String(parsed.full_name) } : {}),
+            ...(prev.title === undefined && parsed.title !== undefined ? { title: String(parsed.title) } : {}),
+            ...(prev.post === undefined && parsed.post !== undefined ? { post: String(parsed.post) } : {}),
+            ...(prev.email === undefined && parsed.email ? { email: String(parsed.email) } : {}),
+            ...(prev.phone === undefined && parsed.phone !== undefined ? { phone: String(parsed.phone) } : {}),
+            ...(prev.password === undefined && parsed.password ? { password: String(parsed.password) } : {}),
           };
         }
       } catch {}
     });
 
     const notifications: NotificationItem[] = rawNotifs
-      .filter((n: any) => n.type !== 'chat_all' && n.type !== 'chat_dm' && n.type !== 'profile_sync')
+      .filter((n: any) => n.type !== 'chat_all' && n.type !== 'chat_dm' && n.type !== 'profile_sync' && n.type !== 'activity_collab')
       .map((n: any) => ({
         id: n.id,
         user_id: n.user_id || '',
@@ -521,6 +561,9 @@ export const dbSaveActivity = async (activity: Activity): Promise<boolean> => {
       console.error('Erreur dbSaveActivity Supabase:', error.message);
       return false;
     }
+    if (activity.collaborators && activity.collaborators.length > 0) {
+      dbSaveActivityCollaborators(payload.id, activity.collaborators);
+    }
     return true;
   } catch (e) {
     console.error('Exception dbSaveActivity:', e);
@@ -570,7 +613,12 @@ export const dbSaveActivityUnique = async (activity: Activity): Promise<string |
       associated_folder: current.associated_folder || null,
     };
     const { error } = await supabase.from('activities').upsert(payload);
-    if (!error) return current.code;
+    if (!error) {
+      if (current.collaborators && current.collaborators.length > 0) {
+        dbSaveActivityCollaborators(payload.id, current.collaborators);
+      }
+      return current.code;
+    }
     if (error.code !== '23505') {
       console.error('Erreur dbSaveActivityUnique Supabase:', error.message);
       return null;
@@ -605,6 +653,9 @@ export const dbUpdateActivity = async (id: string, updates: Partial<Activity>): 
     if (error) {
       console.error('Erreur dbUpdateActivity Supabase:', error.message);
       return false;
+    }
+    if (updates.collaborators !== undefined) {
+      dbSaveActivityCollaborators(id, updates.collaborators);
     }
     return true;
   } catch (e) {
@@ -994,7 +1045,7 @@ export const dbSaveDocument = async (doc: DocumentItem): Promise<boolean> => {
       uploaded_by: normalizeUserId(doc.uploaded_by_id),
       uploaded_by_name: doc.uploaded_by_name || null,
       uploaded_at: doc.uploaded_at ? (doc.uploaded_at.includes('T') ? doc.uploaded_at : new Date(doc.uploaded_at).toISOString()) : new Date().toISOString(),
-      storage_path: doc.file_url || doc.name,
+      storage_path: doc.data_url || doc.file_url || doc.name,
     };
     const { error } = await supabase.from('documents').upsert(payload);
     if (error) {
@@ -1482,6 +1533,34 @@ export const dbMarkChatMessagesRead = async (ids: string[]): Promise<boolean> =>
   }
 };
 
+// Persistance des agents impliqués (collaborateurs) d'une activité sur Supabase
+export const dbSaveActivityCollaborators = async (
+  activityId: string,
+  collaborators: { id: string; name: string }[]
+): Promise<boolean> => {
+  if (!isSupabaseConfigured()) return false;
+  try {
+    const payload = {
+      id: generateUuid(),
+      user_id: null,
+      title: `COLLAB_JSON:${activityId}`,
+      message: JSON.stringify(collaborators || []),
+      type: 'activity_collab',
+      link: null,
+      is_read: true,
+    };
+    const { error } = await supabase.from('notifications').insert(payload);
+    if (error) {
+      console.warn('Erreur dbSaveActivityCollaborators Supabase:', error.message);
+      return false;
+    }
+    return true;
+  } catch (e) {
+    console.warn('Exception dbSaveActivityCollaborators:', e);
+    return false;
+  }
+};
+
 // Persistance des modifications de profil utilisateur sur Supabase (synchronisé multi-sessions)
 export const dbSaveProfileOverride = async (
   userId: string,
@@ -1500,6 +1579,7 @@ export const dbSaveProfileOverride = async (
         ...(updates.post !== undefined ? { post: updates.post } : {}),
         ...(updates.email !== undefined ? { email: updates.email } : {}),
         ...(updates.phone !== undefined ? { phone: updates.phone } : {}),
+        ...(updates.password !== undefined ? { password: updates.password } : {}),
         updated_at: new Date().toISOString(),
       }),
       type: 'profile_sync',

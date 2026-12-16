@@ -95,9 +95,9 @@ export default function SettingsPage() {
       'Autorisation Matériel Médical & PCRL',
       'Autre Dossier Réglementaire'
     ] },
-    { id: 'statuses', title: "Statuts d'activités & dossiers", items: ['À faire', 'En cours', 'En attente', 'Terminé / Conforme', 'En retard', 'Annulé'] },
+    { id: 'statuses', title: "Statuts d'activités & dossiers", items: ['À faire', 'En cours', 'En attente', 'En suspens', 'Terminé / Conforme', 'En retard', 'Annulé'] },
     { id: 'priorities', title: "Priorités réglementaires", items: ['Basse', 'Moyenne', 'Haute', 'Urgente'] },
-    { id: 'departments', title: "Directions & Services DLVS", items: ['Direction (DLVS)', 'Service de la Vigilance des Produits de Santé (SVPS)', 'Service de la Surveillance du Marché (SSMUR)', 'Service des Licences (SL)'] },
+    { id: 'departments', title: "Directions & Services DLVS", items: ['Direction (DLVS)', 'Service des Licences (SL)', 'Service de la Vigilance des Produits de Santé (SVPS)', 'Service de la Surveillance du Marché (SSMUR)'] },
     { id: 'etab_types', title: "Types d'établissements", items: [
       'Officine de Pharmacie',
       'Grossiste-Répartiteur',
@@ -118,23 +118,46 @@ export default function SettingsPage() {
   const [selectedRefForAdd, setSelectedRefForAdd] = useState<RefItem | null>(null);
   const [newEntryText, setNewEntryText] = useState('');
 
+  // Charger les référentiels personnalisés sauvegardés localement
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem('activia_referentials_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setReferentials(parsed);
+        }
+      }
+    } catch {}
+  }, []);
+
+  const persistReferentials = (next: RefItem[]) => {
+    try {
+      localStorage.setItem('activia_referentials_v1', JSON.stringify(next));
+    } catch {}
+  };
+
   const handleAddEntry = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedRefForAdd || !newEntryText.trim()) return;
 
-    setReferentials(prev => prev.map(r => {
-      if (r.id === selectedRefForAdd.id) {
-        if (r.items.includes(newEntryText.trim())) {
-          showToast('error', `L'entrée "${newEntryText.trim()}" existe déjà dans cette table.`);
-          return r;
+    setReferentials(prev => {
+      const next = prev.map(r => {
+        if (r.id === selectedRefForAdd.id) {
+          if (r.items.includes(newEntryText.trim())) {
+            showToast('error', `L'entrée "${newEntryText.trim()}" existe déjà dans cette table.`);
+            return r;
+          }
+          return {
+            ...r,
+            items: [...r.items, newEntryText.trim()]
+          };
         }
-        return {
-          ...r,
-          items: [...r.items, newEntryText.trim()]
-        };
-      }
-      return r;
-    }));
+        return r;
+      });
+      persistReferentials(next);
+      return next;
+    });
 
     showToast('success', `Nouvelle valeur "${newEntryText.trim()}" ajoutée au référentiel "${selectedRefForAdd.title}".`);
     setNewEntryText('');
@@ -142,15 +165,19 @@ export default function SettingsPage() {
   };
 
   const handleRemoveEntry = (refId: string, itemToRemove: string) => {
-    setReferentials(prev => prev.map(r => {
-      if (r.id === refId) {
-        return {
-          ...r,
-          items: r.items.filter(it => it !== itemToRemove)
-        };
-      }
-      return r;
-    }));
+    setReferentials(prev => {
+      const next = prev.map(r => {
+        if (r.id === refId) {
+          return {
+            ...r,
+            items: r.items.filter(it => it !== itemToRemove)
+          };
+        }
+        return r;
+      });
+      persistReferentials(next);
+      return next;
+    });
     showToast('info', `Valeur "${itemToRemove}" retirée de la table.`);
   };
 
