@@ -194,7 +194,7 @@ export const TrainingTable: React.FC<TrainingTableProps> = ({
             className="text-xs border border-slate-300 rounded-lg px-2.5 py-2 bg-white text-slate-700 font-semibold"
           >
             <option value="all">Tous les services</option>
-            <option value="SVPS">Vigilance des Produits (SVPS)</option>
+            <option value="SVPS">Vigilances des Produits (SVPS)</option>
             <option value="SSMUR">Surveillance du Marché (SSMUR)</option>
             <option value="SL">Licences & Établissements (SL)</option>
             <option value="DLVS">Direction (DLVS)</option>

@@ -53,7 +53,7 @@ export const SidebarContent: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
     },
     {
       key: 'SVPS',
-      name: 'Vigilance des Produits (SVPS)',
+      name: 'Vigilances des Produits (SVPS)',
       items: [
         { name: 'Revue PSUR / PBRER / DSUR', href: '/folders?type=PSUR+%2F+PBRER+%2F+DSUR' },
         { name: 'Essais Cliniques & EIG', href: '/folders?type=Essais+Cliniques+%26+EIG' },

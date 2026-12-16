@@ -103,7 +103,7 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
   const departments = [
     'Direction (DLVS)',
     'Service des Licences (SL)',
-    'Service de la Vigilance des Produits de Santé (SVPS)',
+    'Service des Vigilances des Produits de Santé (SVPS)',
     'Service de la Surveillance du Marché (SSMUR)',
   ];
 

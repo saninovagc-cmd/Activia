@@ -211,7 +211,7 @@ export interface IncomingMail {
   response_mail_id?: string;
 
   // Jalons et traçabilité réels du Bureau d'Ordre DLVS
-  target_service?: 'Direction (DLVS)' | 'Service des Licences (SL)' | 'Service de la Surveillance du Marché (SSMUR)' | 'Service de la Vigilance des Produits de Santé (SVPS)' | string | null;
+  target_service?: 'Direction (DLVS)' | 'Service des Licences (SL)' | 'Service de la Surveillance du Marché (SSMUR)' | 'Service des Vigilances des Produits de Santé (SVPS)' | string | null;
   affectation_date_dlvs?: string | null;
   affectation_date_service?: string | null;
   treatment_date_collaborator?: string | null;
@@ -313,7 +313,7 @@ export interface Folder {
   observations?: string | null;
 
   // Données issues de l'instruction réelle (SL, SSMUR, SVPS)
-  target_service?: 'Direction (DLVS)' | 'Service des Licences (SL)' | 'Service de la Surveillance du Marché (SSMUR)' | 'Service de la Vigilance des Produits de Santé (SVPS)' | string | null;
+  target_service?: 'Direction (DLVS)' | 'Service des Licences (SL)' | 'Service de la Surveillance du Marché (SSMUR)' | 'Service des Vigilances des Produits de Santé (SVPS)' | string | null;
   commission_name?: 'CNAECP' | 'CNAIAPS-EM' | 'Commission Technique SVPS' | 'Comité d’Experts' | 'Autre' | string | null;
   commission_date?: string | null;
   commission_avis?: 'Favorable' | 'Favorable sous réserve' | 'Défavorable' | 'Rejeté' | 'En attente' | string | null;

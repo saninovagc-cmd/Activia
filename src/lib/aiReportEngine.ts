@@ -198,7 +198,7 @@ const normalizeServiceCode = (dept?: string): 'DLVS' | 'SL' | 'SVPS' | 'SSMUR' =
 const OFFICIAL_SERVICES: { code: 'DLVS' | 'SL' | 'SVPS' | 'SSMUR'; label: string }[] = [
   { code: 'DLVS', label: 'Direction (DLVS)' },
   { code: 'SL', label: 'Service des Licences (SL)' },
-  { code: 'SVPS', label: 'Service de la Vigilance des Produits de Santé (SVPS)' },
+  { code: 'SVPS', label: 'Service des Vigilances des Produits de Santé (SVPS)' },
   { code: 'SSMUR', label: 'Service de la Surveillance du Marché (SSMUR)' },
 ];
 

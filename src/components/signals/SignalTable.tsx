@@ -118,7 +118,7 @@ export const SignalTable: React.FC<SignalTableProps> = ({
     title: domainFilter === 'signalement' 
       ? 'Registre des Signalements — Surveillance du Marché (SSMUR)'
       : domainFilter === 'notification'
-      ? 'Registre des Notifications — Vigilance des Produits de Santé (SVPS)'
+      ? 'Registre des Notifications — Vigilances des Produits de Santé (SVPS)'
       : 'Registre Général des Signalements Sanitaires & Notifications',
     subtitle: 'Agence béninoise du Médicament et des autres produits de Santé (ABMed) — Direction DLVS',
     filename: `signalements_dlvs_${new Date().toISOString().split('T')[0]}`,

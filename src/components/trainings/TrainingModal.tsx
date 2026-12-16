@@ -136,7 +136,7 @@ export const TrainingModal: React.FC<TrainingModalProps> = ({
                 onChange={e => setFormData({ ...formData, target_service: e.target.value })}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white font-medium"
               >
-                <option value="SVPS">Service de la Vigilance des Produits de Santé (SVPS)</option>
+                <option value="SVPS">Service des Vigilances des Produits de Santé (SVPS)</option>
                 <option value="SSMUR">Service de la Surveillance du Marché (SSMUR)</option>
                 <option value="SL">Service des Licences (SL)</option>
                 <option value="DLVS">Direction Générale DLVS</option>

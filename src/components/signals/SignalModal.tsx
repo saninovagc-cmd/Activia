@@ -176,7 +176,7 @@ export const SignalModal: React.FC<SignalModalProps> = ({
                   <option value="Produit falsifié / illicite">Produit falsifié / Circuit illicite</option>
                   <option value="Rupture de stock">Rupture de stock / Tension d'approvisionnement</option>
                 </optgroup>
-                <optgroup label="Notifications — Service Vigilance des Produits de Santé (SVPS)">
+                <optgroup label="Notifications — Service des Vigilances des Produits de Santé (SVPS)">
                   <option value="MAPI">MAPI (Manifestations Post-Vaccinales Indésirables)</option>
                   <option value="Effet indésirable grave">Effet Indésirable Grave (EIG / Hospitalisation)</option>
                   <option value="Erreur médicamenteuse">Erreur médicamenteuse (posologie, étiquetage)</option>

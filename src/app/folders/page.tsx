@@ -101,10 +101,10 @@ function FoldersPageContent() {
       return { service: 'Surveillance du Marché (SSMUR)', title: 'Procédures de Destruction & Déclassement de Produits' };
     }
     if (q.includes('psur')) {
-      return { service: 'Vigilance des Produits de Santé (SVPS)', title: 'Rapports Périodiques de Sécurité (PSUR / PBRER / DSUR)' };
+      return { service: 'Vigilances des Produits de Santé (SVPS)', title: 'Rapports Périodiques de Sécurité (PSUR / PBRER / DSUR)' };
     }
     if (q.includes('essai')) {
-      return { service: 'Vigilance des Produits de Santé (SVPS)', title: 'Protocoles d’Essais Cliniques & Événements Indésirables Graves (EIG)' };
+      return { service: 'Vigilances des Produits de Santé (SVPS)', title: 'Protocoles d’Essais Cliniques & Événements Indésirables Graves (EIG)' };
     }
     return { service: 'Direction DLVS', title: selectedType };
   }, [selectedType]);

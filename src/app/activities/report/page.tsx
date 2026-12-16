@@ -62,7 +62,7 @@ const SERVICE_FILTERS = [
   { value: 'all', label: 'Tous les services' },
   { value: 'DLVS', label: 'Direction (DLVS)' },
   { value: 'SL', label: 'Service des Licences (SL)' },
-  { value: 'SVPS', label: 'Service Vigilance Produits (SVPS)' },
+  { value: 'SVPS', label: 'Service des Vigilances des Produits de Santé (SVPS)' },
   { value: 'SSMUR', label: 'Service Surveillance Marché (SSMUR)' },
 ];
 

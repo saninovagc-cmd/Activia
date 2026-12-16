@@ -690,8 +690,8 @@ function ActivitiesContent() {
                 {(isDirector || !matchesUserService('Service des Licences (SL)')) && (
                   <option value="Service des Licences (SL)">Service des Licences (SL)</option>
                 )}
-                {(isDirector || !matchesUserService('Service de la Vigilance des Produits de Santé (SVPS)')) && (
-                  <option value="Service de la Vigilance des Produits de Santé (SVPS)">Service Vigilance Produits (SVPS)</option>
+                {(isDirector || !matchesUserService('Service des Vigilances des Produits de Santé (SVPS)')) && (
+                  <option value="Service des Vigilances des Produits de Santé (SVPS)">Service des Vigilances des Produits de Santé (SVPS)</option>
                 )}
                 {(isDirector || !matchesUserService('Service de la Surveillance du Marché (SSMUR)')) && (
                   <option value="Service de la Surveillance du Marché (SSMUR)">Service Surveillance Marché (SSMUR)</option>

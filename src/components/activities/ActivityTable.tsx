@@ -57,8 +57,7 @@ export const ActivityTable: React.FC<ActivityTableProps> = ({
   const SERVICE_ORDER = [
     'Direction (DLVS)',
     'Service des Licences (SL)',
-    'Service de la Vigilance des Produits de Santé (SVPS)',
-    'Service des Vigilances et des Produits de Santé (SVPS)',
+    'Service des Vigilances des Produits de Santé (SVPS)',
     'Service de la Surveillance du Marché (SSMUR)',
   ];
 
@@ -96,6 +95,10 @@ export const ActivityTable: React.FC<ActivityTableProps> = ({
     if (!dept || dept.toLowerCase().includes('si réglementaire') || dept.toLowerCase().includes('si reglementaire')) {
       const userMatch = resolveManagerUser(managerId, managerName);
       return userMatch?.department || 'Direction (DLVS)';
+    }
+    const lower = dept.toLowerCase();
+    if (lower.includes('svps') || lower.includes('vigilance')) {
+      return 'Service des Vigilances des Produits de Santé (SVPS)';
     }
     return dept;
   };

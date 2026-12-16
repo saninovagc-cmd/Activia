@@ -97,7 +97,7 @@ export default function SettingsPage() {
     ] },
     { id: 'statuses', title: "Statuts d'activités & dossiers", items: ['À faire', 'En cours', 'En attente', 'En suspens', 'Terminé / Conforme', 'En retard', 'Annulé'] },
     { id: 'priorities', title: "Priorités réglementaires", items: ['Basse', 'Moyenne', 'Haute', 'Urgente'] },
-    { id: 'departments', title: "Directions & Services DLVS", items: ['Direction (DLVS)', 'Service des Licences (SL)', 'Service de la Vigilance des Produits de Santé (SVPS)', 'Service de la Surveillance du Marché (SSMUR)'] },
+    { id: 'departments', title: "Directions & Services DLVS", items: ['Direction (DLVS)', 'Service des Licences (SL)', 'Service des Vigilances des Produits de Santé (SVPS)', 'Service de la Surveillance du Marché (SSMUR)'] },
     { id: 'etab_types', title: "Types d'établissements", items: [
       'Officine de Pharmacie',
       'Grossiste-Répartiteur',

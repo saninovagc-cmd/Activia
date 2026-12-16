@@ -54,7 +54,7 @@ function SignalsContent() {
                 Module 04 MÉTIERS
               </span>
               <span className="text-xs font-semibold text-slate-300">
-                • {domainParam === 'signalement' ? 'Service de la Surveillance du Marché (SSMUR)' : 'Service Vigilance des Produits de Santé (SVPS)'}
+                • {domainParam === 'signalement' ? 'Service de la Surveillance du Marché (SSMUR)' : 'Service des Vigilances des Produits de Santé (SVPS)'}
               </span>
             </div>
             <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight flex items-center gap-2 mt-1">
