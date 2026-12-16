@@ -1,15 +1,34 @@
 import { Activity, UserProfile } from '@/types';
 
+/** Compare deux libellés de services DLVS de façon souple (SL, SVPS, SSMUR, Direction). */
+export const isSameService = (deptA?: string, deptB?: string): boolean => {
+  const a = (deptA || '').toLowerCase().trim();
+  const b = (deptB || '').toLowerCase().trim();
+  if (!a || !b) return false;
+  if (a === b) return true;
+  if ((a.includes('svps') || a.includes('vigilance')) && (b.includes('svps') || b.includes('vigilance'))) return true;
+  if ((a.includes('ssmur') || a.includes('surveillance') || a.includes('marché')) && (b.includes('ssmur') || b.includes('surveillance') || b.includes('marché'))) return true;
+  if ((a.includes('licences') || a.includes('(sl)')) && (b.includes('licences') || b.includes('(sl)'))) return true;
+  if ((a.includes('dlvs') || a.includes('direction')) && (b.includes('dlvs') || b.includes('direction'))) return true;
+  return false;
+};
+
 /**
- * Règle 1 : Seul le responsable qui a saisi l'activité (ou la Directrice / Super Admin)
- * peut modifier, changer le statut, ajouter des preuves ou supprimer l'activité.
+ * Règle 1 : Peuvent modifier une activité :
+ * - le responsable qui a saisi l'activité,
+ * - le Chef de service pour les activités des collaborateurs de son propre service,
+ * - la Directrice (admin) et le Super Admin.
  * Les autres agents peuvent uniquement la consulter.
  */
 export const canEditActivity = (user: UserProfile | null | undefined, act: Activity): boolean => {
   if (!user) return false;
   if (user.is_hidden || user.username?.toLowerCase() === 'saninovagc') return true;
   if (user.role === 'admin') return true;
-  return act.manager_id === user.id;
+  if (act.manager_id === user.id) return true;
+  if (user.role === 'chef_service' && isSameService(user.department, act.department)) {
+    return true;
+  }
+  return false;
 };
 
 /**

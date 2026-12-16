@@ -380,7 +380,7 @@ export const ActivityDetailModal: React.FC<ActivityDetailModalProps> = ({
             </div>
           ) : (
             <span className="text-[11px] text-slate-500 font-medium">
-              Consultation uniquement — Seul(e) <strong>{activity.manager_name}</strong> (ou la Directrice) peut modifier cette activité.
+              Consultation uniquement — Seul(e) <strong>{activity.manager_name}</strong>, le Chef de service concerné ou la Directrice peut modifier cette activité.
             </span>
           )}
 
