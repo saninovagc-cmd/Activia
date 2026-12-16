@@ -117,7 +117,7 @@ function ActivitiesContent() {
 
   const activeActivityDetail = useMemo(() => {
     if (!selectedActivityDetail) return null;
-    return activities.find(a => a.id === selectedActivityDetail.id) || selectedActivityDetail;
+    return activities.find(a => a.id === selectedActivityDetail.id) || null;
   }, [activities, selectedActivityDetail]);
 
   const [departments, setDepartments] = useState<string[]>([]);

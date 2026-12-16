@@ -664,9 +664,21 @@ export const dbUpdateActivity = async (id: string, updates: Partial<Activity>): 
   }
 };
 
-export const dbDeleteActivity = async (id: string): Promise<boolean> => {
+export const dbDeleteActivity = async (id: string, activityCode?: string): Promise<boolean> => {
   if (!isSupabaseConfigured()) return false;
   try {
+    // 1. Supprimer en cascade toutes les données liées à l'activité sur Supabase
+    await Promise.allSettled([
+      supabase.from('tasks').delete().eq('activity_id', id),
+      supabase.from('activity_comments').delete().eq('activity_id', id),
+      supabase.from('documents').delete().eq('entity_type', 'activite').eq('entity_id', id),
+      supabase.from('notifications').delete().eq('type', 'activity_collab').eq('title', `COLLAB_JSON:${id}`),
+      ...(activityCode
+        ? [supabase.from('notifications').delete().ilike('title', `%${activityCode}%`)]
+        : []),
+    ]);
+
+    // 2. Supprimer l'activité principale
     const { error } = await supabase.from('activities').delete().eq('id', id);
     if (error) {
       console.error('Erreur dbDeleteActivity Supabase:', error.message);
