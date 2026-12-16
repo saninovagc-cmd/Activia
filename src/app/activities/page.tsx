@@ -23,10 +23,12 @@ import {
   Clock,
   CheckCircle2,
   Paperclip,
-  BellRing
+  BellRing,
+  Download,
+  ChevronDown
 } from 'lucide-react';
 import { evaluateActivityPerformance } from '@/lib/activityPerformanceUtils';
-import { ExportButton } from '@/components/common/ExportButton';
+import { ExportModal } from '@/components/common/ExportModal';
 import { ExportConfig } from '@/lib/exportUtils';
 import { DatePeriodFilter } from '@/components/common/DatePeriodFilter';
 import { matchesDateFilter, extractUniqueYears } from '@/lib/dateFilterUtils';
@@ -110,6 +112,8 @@ function ActivitiesContent() {
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [activityToEdit, setActivityToEdit] = useState<Activity | null>(null);
   const [selectedActivityDetail, setSelectedActivityDetail] = useState<Activity | null>(null);
+  const [showExportMenu, setShowExportMenu] = useState(false);
+  const [exportModalConfig, setExportModalConfig] = useState<ExportConfig | null>(null);
 
   const activeActivityDetail = useMemo(() => {
     if (!selectedActivityDetail) return null;
@@ -189,29 +193,87 @@ function ActivitiesContent() {
 
   const hasActiveFilters = search || selectedStatus !== 'all' || selectedPriority !== 'all' || selectedType !== 'all' || selectedDept !== 'all' || selectedManager !== 'all' || yearFilter !== 'all' || monthFilter !== 'all' || Boolean(dateFilter);
 
-  const getExportConfig = (): ExportConfig => ({
-    title: 'Activités & Missions Réglementaires du Service',
-    subtitle: 'Agence béninoise du Médicament et des autres produits de Santé (ABMed) — Direction DLVS',
-    filename: `activites_activia_${new Date().toISOString().split('T')[0]}`,
-    headers: ['Code', 'Titre de l’activité', 'Typologie', 'Département', 'Responsable', 'Priorité', 'Statut', 'Avancement', 'Échéance'],
-    rows: filteredActivities.map(a => [
-      a.code,
-      a.title,
-      a.activity_type,
-      a.department,
-      a.manager_name,
-      a.priority,
-      a.status,
-      `${a.progress_percentage}%`,
-      a.due_date,
-    ]),
-    summaryKpis: [
-      { label: 'Total Activités', value: filteredActivities.length },
-      { label: 'En Cours', value: filteredActivities.filter(a => a.status === 'en_cours').length },
-      { label: 'Terminées', value: filteredActivities.filter(a => a.status === 'termine').length },
-      { label: 'En Retard', value: filteredActivities.filter(a => a.status === 'en_retard' || (a.status !== 'termine' && new Date(a.due_date).getTime() < Date.now())).length },
-    ]
-  });
+  const isOwnActivity = (act: Activity): boolean =>
+    act.manager_id === currentUser.id || (act.collaborators || []).some(c => c.id === currentUser.id);
+
+  // Applique les filtres actifs (statut, priorité, type, période, recherche) sur une liste d'activités donnée
+  const applyActiveFilters = (source: Activity[]): Activity[] => {
+    return source.filter((act) => {
+      if (selectedStatus !== 'all') {
+        if (selectedStatus === 'en_retard') {
+          if (!evaluateActivityPerformance(act).isOverdue) return false;
+        } else if (act.status !== selectedStatus) {
+          return false;
+        }
+      }
+      if (selectedPriority !== 'all' && act.priority !== selectedPriority) return false;
+      if (selectedType !== 'all' && act.activity_type !== selectedType) return false;
+      if (selectedManager !== 'all' && act.manager_id !== selectedManager) return false;
+      if (!matchesDateFilter(act.due_date || act.start_date, { year: yearFilter, month: monthFilter, exactDate: dateFilter })) {
+        return false;
+      }
+      if (search.trim()) {
+        const q = search.toLowerCase();
+        const matchCode = act.code.toLowerCase().includes(q);
+        const matchTitle = act.title.toLowerCase().includes(q);
+        const matchDesc = (act.description || '').toLowerCase().includes(q);
+        const matchManager = act.manager_name.toLowerCase().includes(q);
+        const matchFolder = (act.associated_folder || '').toLowerCase().includes(q);
+        if (!matchCode && !matchTitle && !matchDesc && !matchManager && !matchFolder) return false;
+      }
+      return true;
+    });
+  };
+
+  const buildExportConfig = (scope: 'mine' | 'my_service' | 'all'): ExportConfig => {
+    let targetList: Activity[];
+    let title: string;
+    let filenamePrefix: string;
+
+    if (scope === 'mine') {
+      targetList = applyActiveFilters(activities.filter(isOwnActivity));
+      title = `Mes Activités — ${currentUser.full_name}`;
+      filenamePrefix = 'mes_activites';
+    } else if (scope === 'my_service') {
+      targetList = applyActiveFilters(activities.filter(isActivityInMyService));
+      title = `Activités du Service — ${currentUser.department || 'Mon service'}`;
+      filenamePrefix = 'activites_service';
+    } else {
+      targetList = filteredActivities;
+      title = 'Activités & Missions Réglementaires — Toute la Direction (DLVS)';
+      filenamePrefix = 'activites_direction_dlvs';
+    }
+
+    return {
+      title,
+      subtitle: 'Agence béninoise du Médicament et des autres produits de Santé (ABMed) — Direction DLVS',
+      filename: `${filenamePrefix}_${new Date().toISOString().split('T')[0]}`,
+      headers: ['Code', 'Titre de l’activité', 'Typologie', 'Département', 'Responsable', 'Priorité', 'Statut', 'Avancement', 'Échéance', 'Date de réalisation'],
+      rows: targetList.map(a => [
+        a.code,
+        a.title,
+        a.activity_type,
+        a.department,
+        a.manager_name,
+        a.priority,
+        a.status,
+        `${a.progress_percentage}%`,
+        a.due_date,
+        a.completed_at ? a.completed_at.substring(0, 10) : '-',
+      ]),
+      summaryKpis: [
+        { label: 'Total Activités', value: targetList.length },
+        { label: 'En Cours', value: targetList.filter(a => a.status === 'en_cours').length },
+        { label: 'Terminées', value: targetList.filter(a => a.status === 'termine').length },
+        { label: 'En Retard', value: targetList.filter(a => evaluateActivityPerformance(a).isOverdue).length },
+      ],
+    };
+  };
+
+  const handleOpenExport = (scope: 'mine' | 'my_service' | 'all') => {
+    setShowExportMenu(false);
+    setExportModalConfig(buildExportConfig(scope));
+  };
 
   // Indicateurs de performance & détection automatique des retards (alignés sur le périmètre affiché)
   const perfStats = useMemo(() => {
@@ -311,7 +373,78 @@ function ActivitiesContent() {
               </button>
             </div>
 
-            <ExportButton getConfig={getExportConfig} />
+            {/* Export gouverné par rôle : Agent = ses activités ; Chef Service = lui ou son service ; Directrice = tout */}
+            {!isDirector && !isChefService ? (
+              <button
+                type="button"
+                onClick={() => handleOpenExport('mine')}
+                className="px-3 py-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+                title="Exporter uniquement mes activités (Excel ou PDF)"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Exporter mes activités</span>
+              </button>
+            ) : (
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setShowExportMenu(prev => !prev)}
+                  className="px-3 py-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+                  title="Choisir le périmètre d'exportation (Excel ou PDF)"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Exporter</span>
+                  <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                </button>
+
+                {showExportMenu && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-30"
+                      onClick={() => setShowExportMenu(false)}
+                    />
+                    <div className="absolute right-0 mt-1.5 w-64 bg-white border border-slate-200 rounded-xl shadow-lg py-1.5 z-40 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenExport('mine')}
+                        className="w-full text-left px-3.5 py-2 hover:bg-slate-50 text-slate-800 font-semibold flex items-center justify-between cursor-pointer"
+                      >
+                        <span>Mes activités uniquement</span>
+                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
+                          {applyActiveFilters(activities.filter(isOwnActivity)).length}
+                        </span>
+                      </button>
+
+                      {isChefService && (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenExport('my_service')}
+                          className="w-full text-left px-3.5 py-2 hover:bg-emerald-50 text-emerald-800 font-semibold flex items-center justify-between cursor-pointer border-t border-slate-100"
+                        >
+                          <span>Tout mon service</span>
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700">
+                            {applyActiveFilters(activities.filter(isActivityInMyService)).length}
+                          </span>
+                        </button>
+                      )}
+
+                      {isDirector && (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenExport('all')}
+                          className="w-full text-left px-3.5 py-2 hover:bg-blue-50 text-blue-800 font-semibold flex items-center justify-between cursor-pointer border-t border-slate-100"
+                        >
+                          <span>Toute la Direction (Tous)</span>
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-100 text-blue-700">
+                            {filteredActivities.length}
+                          </span>
+                        </button>
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
 
             <button
               onClick={() => {
@@ -645,6 +778,14 @@ function ActivitiesContent() {
           }}
         />
       </div>
+      {/* Modal d'export gouverné par rôle */}
+      {exportModalConfig && (
+        <ExportModal
+          isOpen={Boolean(exportModalConfig)}
+          onClose={() => setExportModalConfig(null)}
+          config={exportModalConfig}
+        />
+      )}
     </AppLayout>
   );
 }
