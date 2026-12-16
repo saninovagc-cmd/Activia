@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
+import { NewYearBanner } from './NewYearBanner';
 import { Toast } from '@/components/ui/Toast';
 import { AiAssistantWidget } from '@/components/assistant/AiAssistantWidget';
 import { useApp } from '@/context/AppContext';
@@ -37,6 +38,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col lg:pl-72 min-w-0 w-full max-w-full overflow-x-hidden">
+        <NewYearBanner />
         <Header onToggleSidebar={() => setSidebarOpen(!sidebarOpen)} />
         <main className="app-main flex-1 p-3 sm:p-5 md:p-6 lg:p-8 max-w-7xl w-full mx-auto min-w-0 overflow-x-hidden">
           {children}

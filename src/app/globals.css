@@ -336,3 +336,21 @@ select:focus {
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
   border-color: #2563eb !important;
 }
+
+/* Bandeau circulant institutionnel (Vœux 2027) */
+@keyframes activia-marquee {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.activia-marquee-track {
+  animation: activia-marquee 38s linear infinite;
+}
+
+.activia-marquee-track:hover {
+  animation-play-state: paused;
+}
