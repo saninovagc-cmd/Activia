@@ -488,6 +488,7 @@ export const loadAllDataFromDatabase = async (): Promise<{ success: boolean; dat
             ...(prev.email === undefined && parsed.email ? { email: String(parsed.email) } : {}),
             ...(prev.phone === undefined && parsed.phone !== undefined ? { phone: String(parsed.phone) } : {}),
             ...(prev.password === undefined && parsed.password ? { password: String(parsed.password) } : {}),
+            ...(prev.avatar_url === undefined && parsed.avatar_url !== undefined ? { avatar_url: String(parsed.avatar_url) } : {}),
           };
         }
       } catch {}
@@ -1592,6 +1593,7 @@ export const dbSaveProfileOverride = async (
         ...(updates.email !== undefined ? { email: updates.email } : {}),
         ...(updates.phone !== undefined ? { phone: updates.phone } : {}),
         ...(updates.password !== undefined ? { password: updates.password } : {}),
+        ...(updates.avatar_url !== undefined ? { avatar_url: updates.avatar_url } : {}),
         updated_at: new Date().toISOString(),
       }),
       type: 'profile_sync',

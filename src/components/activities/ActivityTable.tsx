@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { Activity } from '@/types';
 import { Badge } from '@/components/ui/Badge';
+import { UserAvatar } from '@/components/common/UserAvatar';
 import { evaluateActivityPerformance, canEditActivity, getCompletionDeclaredAt } from '@/lib/activityPerformanceUtils';
 import { 
   Eye, 
@@ -80,6 +81,7 @@ export const ActivityTable: React.FC<ActivityTableProps> = ({
     key: string;
     title: string;
     subtitle?: string;
+    avatarUrl?: string;
     items: Activity[];
   }
 
@@ -125,6 +127,7 @@ export const ActivityTable: React.FC<ActivityTableProps> = ({
             key,
             title: displayName,
             subtitle: userMatch?.department || cleanDept,
+            avatarUrl: userMatch?.avatar_url,
             items: [],
           });
         }
@@ -428,9 +431,14 @@ export const ActivityTable: React.FC<ActivityTableProps> = ({
                         <div className="flex items-center justify-between gap-3">
                           <div className="flex items-center gap-2.5 min-w-0">
                             {groupBy === 'personnel' ? (
-                              <span className="w-6 h-6 rounded-full bg-emerald-500 text-white text-[10px] font-black flex items-center justify-center shrink-0">
-                                {getInitials(group.title)}
-                              </span>
+                              <UserAvatar
+                                name={group.title}
+                                avatarUrl={group.avatarUrl}
+                                sizeClass="w-7 h-7"
+                                textClass="text-[10px]"
+                                bgClass="bg-emerald-500 text-white"
+                                ringClass="ring-1 ring-white/40"
+                              />
                             ) : (
                               <span className="w-1.5 h-4 rounded-full bg-blue-400 shrink-0" />
                             )}
@@ -515,9 +523,13 @@ export const ActivityTable: React.FC<ActivityTableProps> = ({
                           {groupBy === 'service' && (
                             <td className="py-3 px-2 align-top">
                               <div className="flex items-start gap-1.5">
-                                <div className="w-5 h-5 rounded-full bg-slate-200 text-slate-700 flex items-center justify-center font-bold text-[10px] shrink-0 mt-0.5">
-                                  {act.manager_name.charAt(0)}
-                                </div>
+                                <UserAvatar
+                                  name={resolveManagerName(act.manager_id, act.manager_name)}
+                                  avatarUrl={resolveManagerUser(act.manager_id, act.manager_name)?.avatar_url}
+                                  sizeClass="w-6 h-6 mt-0.5"
+                                  textClass="text-[10px]"
+                                  bgClass="bg-slate-200 text-slate-700"
+                                />
                                 <span className="font-medium text-slate-800 text-xs leading-snug break-words whitespace-normal">{resolveManagerName(act.manager_id, act.manager_name)}</span>
                               </div>
                             </td>

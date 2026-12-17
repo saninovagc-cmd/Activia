@@ -330,6 +330,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             email: ov.email || u.email,
             phone: ov.phone !== undefined ? ov.phone : u.phone,
             password: ov.password || u.password,
+            avatar_url: ov.avatar_url !== undefined ? (ov.avatar_url || undefined) : u.avatar_url,
           };
         });
         try { localStorage.setItem('activia_users', JSON.stringify(updated)); } catch {}
@@ -346,6 +347,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           email: ov.email || prev.email,
           phone: ov.phone !== undefined ? ov.phone : prev.phone,
           password: ov.password || prev.password,
+          avatar_url: ov.avatar_url !== undefined ? (ov.avatar_url || undefined) : prev.avatar_url,
         };
         try { localStorage.setItem('activia_current_user', JSON.stringify(updated)); } catch {}
         return updated;
@@ -539,6 +541,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 email: u.email?.trim() ? u.email.trim() : official.email,
                 phone: u.phone !== undefined ? u.phone : official.phone,
                 password: u.password || official.password,
+                avatar_url: u.avatar_url !== undefined ? u.avatar_url : official.avatar_url,
               };
             });
             // Ajouter tout utilisateur officiel absent du cache local et dédupliquer par id

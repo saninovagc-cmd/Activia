@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useApp } from '@/context/AppContext';
 import { Badge } from '@/components/ui/Badge';
+import { UserAvatar, compressAvatarImage } from '@/components/common/UserAvatar';
 import { 
   Bell, 
   Search, 
@@ -33,7 +34,9 @@ import {
   Phone,
   AtSign,
   Briefcase,
-  MessageSquare
+  MessageSquare,
+  Camera,
+  Trash2
 } from 'lucide-react';
 
 export const Header: React.FC<{ onToggleSidebar?: () => void }> = ({ onToggleSidebar }) => {
@@ -76,6 +79,9 @@ export const Header: React.FC<{ onToggleSidebar?: () => void }> = ({ onToggleSid
   const [profilePost, setProfilePost] = useState('');
   const [profileEmail, setProfileEmail] = useState('');
   const [profilePhone, setProfilePhone] = useState('');
+  const [profileAvatarUrl, setProfileAvatarUrl] = useState('');
+  const [avatarError, setAvatarError] = useState('');
+  const avatarInputRef = useRef<HTMLInputElement>(null);
 
   const notifRef = useRef<HTMLDivElement>(null);
   const userRef = useRef<HTMLDivElement>(null);
@@ -373,9 +379,15 @@ export const Header: React.FC<{ onToggleSidebar?: () => void }> = ({ onToggleSid
             className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl bg-transparent hover:bg-emerald-850/60 border border-transparent hover:border-emerald-600/40 transition-colors cursor-pointer text-left"
             title="Mon compte et changement d'utilisateur"
           >
-            <div className="w-6 h-6 rounded-full bg-white text-emerald-800 font-black flex items-center justify-center text-[11px] shadow-xs shrink-0">
-              {currentUser.username?.toLowerCase() === 'saninovagc' ? 'SA' : (currentUser.order || '1')}
-            </div>
+            <UserAvatar
+              name={currentUser.full_name}
+              avatarUrl={currentUser.avatar_url}
+              fallbackText={currentUser.username?.toLowerCase() === 'saninovagc' ? 'SA' : undefined}
+              sizeClass="w-8 h-8"
+              textClass="text-[11px]"
+              bgClass="bg-white text-emerald-800"
+              ringClass="ring-2 ring-white/40 shadow-xs"
+            />
             <div className="hidden sm:block">
               <div className="flex items-center gap-1.5">
                 <span className="font-bold text-white text-xs leading-tight">{currentUser.full_name}</span>
@@ -400,8 +412,20 @@ export const Header: React.FC<{ onToggleSidebar?: () => void }> = ({ onToggleSid
                     ID: {currentUser.username}
                   </span>
                 </div>
-                <p className="text-sm font-bold text-slate-900 mt-1">{currentUser.full_name}</p>
-                <p className="text-xs text-blue-800 font-medium">{currentUser.title} • {currentUser.post || currentUser.department}</p>
+                <div className="flex items-center gap-3 mt-2">
+                  <UserAvatar
+                    name={currentUser.full_name}
+                    avatarUrl={currentUser.avatar_url}
+                    sizeClass="w-11 h-11"
+                    textClass="text-sm"
+                    bgClass="bg-emerald-700 text-white"
+                    ringClass="ring-2 ring-emerald-200 shadow-xs"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-slate-900 truncate">{currentUser.full_name}</p>
+                    <p className="text-xs text-blue-800 font-medium truncate">{currentUser.title} • {currentUser.post || currentUser.department}</p>
+                  </div>
+                </div>
                 <div className="mt-2 space-y-1 text-[11px] text-slate-600 border-t border-slate-200/80 pt-2">
                   <p className="flex items-center gap-1.5 truncate">
                     <AtSign className="w-3.5 h-3.5 text-slate-400 shrink-0" />
@@ -423,6 +447,8 @@ export const Header: React.FC<{ onToggleSidebar?: () => void }> = ({ onToggleSid
                       setProfilePost(currentUser.post || '');
                       setProfileEmail(currentUser.email || '');
                       setProfilePhone(currentUser.phone || '');
+                      setProfileAvatarUrl(currentUser.avatar_url || '');
+                      setAvatarError('');
                       setShowEditProfileModal(true);
                     }}
                     className="w-full py-1.5 px-2.5 bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-800 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
@@ -729,11 +755,72 @@ export const Header: React.FC<{ onToggleSidebar?: () => void }> = ({ onToggleSid
                   post: profilePost.trim(),
                   email: profileEmail.trim(),
                   phone: profilePhone.trim(),
+                  avatar_url: profileAvatarUrl,
                 });
                 setShowEditProfileModal(false);
               }}
               className="p-5 space-y-4"
             >
+              {/* Photo de profil */}
+              <div className="flex items-center gap-4 p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                <UserAvatar
+                  name={profileFullName || currentUser.full_name}
+                  avatarUrl={profileAvatarUrl}
+                  sizeClass="w-16 h-16"
+                  textClass="text-lg"
+                  bgClass="bg-emerald-700 text-white"
+                  ringClass="ring-2 ring-emerald-200 shadow-sm"
+                />
+                <div className="flex-1 min-w-0 space-y-1.5">
+                  <p className="text-xs font-bold text-slate-800">Photo de profil</p>
+                  <p className="text-[11px] text-slate-500">
+                    Remplace vos initiales dans l’en-tête et les tableaux d’activités (JPG, PNG, WEBP).
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                    <input
+                      ref={avatarInputRef}
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        setAvatarError('');
+                        try {
+                          const dataUrl = await compressAvatarImage(file);
+                          setProfileAvatarUrl(dataUrl);
+                        } catch (err) {
+                          setAvatarError(err instanceof Error ? err.message : 'Erreur lors du chargement de la photo.');
+                        } finally {
+                          if (avatarInputRef.current) avatarInputRef.current.value = '';
+                        }
+                      }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => avatarInputRef.current?.click()}
+                      className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      <Camera className="w-3.5 h-3.5" />
+                      {profileAvatarUrl ? 'Changer la photo' : 'Ajouter une photo'}
+                    </button>
+                    {profileAvatarUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setProfileAvatarUrl('')}
+                        className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-rose-50 border border-slate-300 hover:border-rose-200 text-rose-700 text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        Retirer
+                      </button>
+                    )}
+                  </div>
+                  {avatarError && (
+                    <p className="text-[11px] font-semibold text-rose-600">{avatarError}</p>
+                  )}
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
