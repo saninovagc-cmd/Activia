@@ -34,6 +34,29 @@ export const ActivityTable: React.FC<ActivityTableProps> = ({
   const [sortField, setSortField] = useState<keyof Activity>('due_date');
   const [sortAsc, setSortAsc] = useState<boolean>(true);
   const [groupBy, setGroupBy] = useState<'personnel' | 'service'>('personnel');
+  const [globalQuickFilter, setGlobalQuickFilter] = useState<'all' | 'todo' | 'done'>('all');
+  const [groupQuickFilters, setGroupQuickFilters] = useState<Record<string, 'all' | 'todo' | 'done'>>({});
+
+  const getGroupFilter = (groupKey: string): 'all' | 'todo' | 'done' =>
+    groupQuickFilters[groupKey] ?? globalQuickFilter;
+
+  const setGroupFilter = (groupKey: string, mode: 'all' | 'todo' | 'done') => {
+    setGroupQuickFilters(prev => ({ ...prev, [groupKey]: mode }));
+  };
+
+  const handleGlobalQuickFilter = (mode: 'all' | 'todo' | 'done') => {
+    setGlobalQuickFilter(mode);
+    setGroupQuickFilters({});
+  };
+
+  const filterByQuickMode = (items: Activity[], mode: 'all' | 'todo' | 'done'): Activity[] => {
+    if (mode === 'todo') return items.filter(a => a.status !== 'termine' && a.status !== 'annule');
+    if (mode === 'done') return items.filter(a => a.status === 'termine');
+    return items;
+  };
+
+  const globalTodoCount = activities.filter(a => a.status !== 'termine' && a.status !== 'annule').length;
+  const globalDoneCount = activities.filter(a => a.status === 'termine').length;
 
   const canDelete = currentUser.role === 'admin' || currentUser.role === 'chef_service';
 
@@ -176,7 +199,38 @@ export const ActivityTable: React.FC<ActivityTableProps> = ({
             {activities.length} activité(s) • {groupedActivities.length} {groupBy === 'personnel' ? 'agent(s)' : 'service(s)'}
           </span>
         </div>
-        <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500 font-medium">
+        <div className="flex flex-wrap items-center gap-2.5 text-[11px] text-slate-500 font-medium">
+          {/* Filtre rapide global : À faire / Réalisé / Tout */}
+          <div className="inline-flex bg-white p-0.5 rounded-lg border border-slate-200">
+            <button
+              type="button"
+              onClick={() => handleGlobalQuickFilter('todo')}
+              className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                globalQuickFilter === 'todo' ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              À faire ({globalTodoCount})
+            </button>
+            <button
+              type="button"
+              onClick={() => handleGlobalQuickFilter('done')}
+              className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                globalQuickFilter === 'done' ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              Réalisé ({globalDoneCount})
+            </button>
+            <button
+              type="button"
+              onClick={() => handleGlobalQuickFilter('all')}
+              className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                globalQuickFilter === 'all' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              Tout ({activities.length})
+            </button>
+          </div>
+
           {/* Bascule rapide Par Personnel / Par Service */}
           <div className="inline-flex bg-white p-0.5 rounded-lg border border-slate-200">
             <button
@@ -424,11 +478,14 @@ export const ActivityTable: React.FC<ActivityTableProps> = ({
               groupedActivities.map((group) => {
                 const lateCount = group.items.filter(a => evaluateActivityPerformance(a).isOverdue).length;
                 const doneCount = group.items.filter(a => a.status === 'termine').length;
+                const todoCount = group.items.filter(a => a.status !== 'termine' && a.status !== 'annule').length;
+                const activeMode = getGroupFilter(group.key);
+                const visibleItems = filterByQuickMode(group.items, activeMode);
                 return (
                   <React.Fragment key={group.key}>
                     <tr className="table-group-row border-y border-slate-700/80">
                       <td colSpan={totalCols} className="py-2.5 px-3">
-                        <div className="flex items-center justify-between gap-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2.5">
                           <div className="flex items-center gap-2.5 min-w-0">
                             {groupBy === 'personnel' ? (
                               <UserAvatar
@@ -449,19 +506,57 @@ export const ActivityTable: React.FC<ActivityTableProps> = ({
                               </span>
                             )}
                           </div>
-                          <span className="flex items-center gap-2 text-[10px] font-semibold shrink-0">
-                            <span className="px-2 py-0.5 rounded-full bg-white/15">{group.items.length} activité(s)</span>
-                            {doneCount > 0 && (
-                              <span className="px-2 py-0.5 rounded-full bg-emerald-500/90 text-white">{doneCount} réalisée(s)</span>
-                            )}
+                          <div className="flex items-center gap-1.5 text-[10px] font-bold shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => setGroupFilter(group.key, 'todo')}
+                              className={`px-2.5 py-1 rounded-full transition-colors cursor-pointer ${
+                                activeMode === 'todo'
+                                  ? 'bg-blue-500 text-white shadow-xs'
+                                  : 'bg-white/10 text-slate-200 hover:bg-white/20'
+                              }`}
+                            >
+                              À faire ({todoCount})
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setGroupFilter(group.key, 'done')}
+                              className={`px-2.5 py-1 rounded-full transition-colors cursor-pointer ${
+                                activeMode === 'done'
+                                  ? 'bg-emerald-500 text-white shadow-xs'
+                                  : 'bg-white/10 text-slate-200 hover:bg-white/20'
+                              }`}
+                            >
+                              Réalisé ({doneCount})
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setGroupFilter(group.key, 'all')}
+                              className={`px-2.5 py-1 rounded-full transition-colors cursor-pointer ${
+                                activeMode === 'all'
+                                  ? 'bg-white text-slate-900 shadow-xs'
+                                  : 'bg-white/10 text-slate-200 hover:bg-white/20'
+                              }`}
+                            >
+                              Tout ({group.items.length})
+                            </button>
                             {lateCount > 0 && (
-                              <span className="px-2 py-0.5 rounded-full bg-rose-500 text-white">{lateCount} en retard</span>
+                              <span className="px-2 py-1 rounded-full bg-rose-500 text-white ml-1">
+                                {lateCount} en retard
+                              </span>
                             )}
-                          </span>
+                          </div>
                         </div>
                       </td>
                     </tr>
-                    {group.items.map((act) => {
+                    {visibleItems.length === 0 ? (
+                      <tr>
+                        <td colSpan={totalCols} className="py-4 px-4 text-center text-xs text-slate-400 italic bg-slate-50/40">
+                          Aucune activité {activeMode === 'done' ? 'réalisée' : 'à faire'} pour {group.title}.
+                        </td>
+                      </tr>
+                    ) : (
+                      visibleItems.map((act) => {
                       const perf = evaluateActivityPerformance(act);
                       const isOverdue = perf.isOverdue;
                       return (
@@ -623,7 +718,7 @@ export const ActivityTable: React.FC<ActivityTableProps> = ({
                           </td>
                         </tr>
                       );
-                    })}
+                    }))}
                   </React.Fragment>
                 );
               })
