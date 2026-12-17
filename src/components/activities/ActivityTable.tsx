@@ -45,7 +45,16 @@ export const ActivityTable: React.FC<ActivityTableProps> = ({
     }
   };
 
+  // Classement prioritaire : activités à faire / en cours / en retard en haut, terminées / annulées en bas
+  const getStatusRank = (status: Activity['status']): number => {
+    if (status === 'termine') return 2;
+    if (status === 'annule') return 3;
+    return 0;
+  };
+
   const sortedActivities = [...activities].sort((a, b) => {
+    const rankDiff = getStatusRank(a.status) - getStatusRank(b.status);
+    if (rankDiff !== 0) return rankDiff;
     const aVal = a[sortField] || '';
     const bVal = b[sortField] || '';
     if (aVal < bVal) return sortAsc ? -1 : 1;

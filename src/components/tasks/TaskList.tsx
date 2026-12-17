@@ -72,6 +72,11 @@ export const TaskList: React.FC = () => {
       }
 
       return true;
+    }).sort((a, b) => {
+      const rank = (s: string) => (s === 'termine' ? 2 : s === 'annule' ? 3 : 0);
+      const diff = rank(a.status) - rank(b.status);
+      if (diff !== 0) return diff;
+      return (a.due_date || '').localeCompare(b.due_date || '');
     });
   }, [activities, isSupervision, currentUser, selectedCollaboratorId, statusFilter, priorityFilter, searchQuery]);
 
@@ -97,6 +102,11 @@ export const TaskList: React.FC = () => {
       }
 
       return true;
+    }).sort((a, b) => {
+      const rank = (s: string) => (s === 'termine' ? 2 : s === 'annule' ? 3 : 0);
+      const diff = rank(a.status) - rank(b.status);
+      if (diff !== 0) return diff;
+      return (a.due_date || '').localeCompare(b.due_date || '');
     });
   }, [allTasks, isSupervision, currentUser, selectedCollaboratorId, statusFilter, priorityFilter, searchQuery]);
 
